@@ -6,7 +6,7 @@
   "main": "backend/cli.js",
   "scripts": {
     "start": "node backend/cli.js",
-    "bench": "node backend/cli.js",
+    "bench": "node backend/cli.js run --cpu",
     "serve": "node backend/server.js",
     "web": "react-scripts start",
     "build": "react-scripts build",
@@ -17,7 +17,9 @@
     "build:cheerp": "cd backend/benchmarks/cheerp && ./build.sh",
     "config:generate": "node scripts/generate-benchmark-config.js",
     "config:check": "node scripts/generate-benchmark-config.js --check",
-    "test": "echo \"No tests yet\" && exit 0"
+    "test": "react-scripts test --watchAll=false",
+    "bench:all": "node backend/cli.js run",
+    "check:artifacts": "node scripts/check-artifacts.js"
   },
   "keywords": [
     "benchmark",
@@ -33,6 +35,7 @@
     "chalk": "^4.1.2",
     "commander": "^11.0.0",
     "cors": "^2.8.5",
+    "express": "^4.19.2",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-scripts": "5.0.1"

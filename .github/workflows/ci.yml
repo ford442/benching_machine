@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run config:check
+      - run: npm test
+      - run: npm run build
+        env:
+          CI: false
+      - name: CLI smoke test
+        run: node backend/cli.js run --cpu
+      - name: Artifact vs status report
+        run: node scripts/check-artifacts.js --warn
