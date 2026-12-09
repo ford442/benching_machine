@@ -4,6 +4,7 @@ import Header from './components/Header';
 import DevBenchPage from './pages/DevBenchPage';
 import UserBenchPage from './pages/UserBenchPage';
 import { useHashRoute } from './hooks/useHashRoute';
+import IsolationWarning from './components/IsolationWarning';
 import { usePersistentBenchmarkData } from './hooks/usePersistentBenchmarkData';
 
 function App() {
@@ -48,6 +49,7 @@ function App() {
       </nav>
 
       <main className="main-container">
+        {isDev && <IsolationWarning />}
         {isDev ? (
           <DevBenchPage
             benchmarkData={benchmarkData}
