@@ -49,12 +49,21 @@ function App() {
 
       <main className="main-container">
         {isDev ? (
-          <DevBenchPage
-            benchmarkData={benchmarkData}
-            setBenchmarkData={setBenchmarkData}
-            isRunning={isRunning}
-            setIsRunning={setIsRunning}
-          />
+          <>
+            {!window.crossOriginIsolated && (
+              <div className="isolation-warning" role="alert">
+                Cross-origin isolation is unavailable. Threaded WASM benchmarks require
+                SharedArrayBuffer and will fall back to simulated results. Use localhost or
+                HTTPS with COOP/COEP headers.
+              </div>
+            )}
+            <DevBenchPage
+              benchmarkData={benchmarkData}
+              setBenchmarkData={setBenchmarkData}
+              isRunning={isRunning}
+              setIsRunning={setIsRunning}
+            />
+          </>
         ) : (
           <UserBenchPage benchmarkData={benchmarkData} />
         )}

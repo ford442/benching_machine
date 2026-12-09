@@ -50,6 +50,10 @@ export async function loadWasmModule(configId) {
       case 'wasm_openmp':
       case 'wasm_max':
       case 'wasm_threads':
+        if (!window.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
+          throw new Error('Threaded WASM requires cross-origin isolation and SharedArrayBuffer');
+        }
+        // Fall through to the shared Emscripten loader.
       case 'wasm_simd':
         // Threaded via Emscripten
         const swarmPath = process.env.PUBLIC_URL + '/wasm/swarm.js';
