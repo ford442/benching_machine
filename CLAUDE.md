@@ -265,6 +265,6 @@ These are not yet in the benchmark suite but are worth adding:
 
 - **Editing generated files directly** — `backend/benchmarks/configs.generated.js` and `src/generated/benchmarkRegistry.js` are overwritten by `npm run config:generate`. Edit `shared/benchmark-registry.json` instead and regenerate.
 - **WASM 404s in browser**: `wasmLoader.js` pre-checks file existence; if artifacts aren't built you'll get a silent fallback to simulation.
-- **SharedArrayBuffer (for threads)**: requires COOP/COEP headers — the dev server in `package.json` scripts sets these via `REACT_APP_*` env or a custom server wrapper.
+- **SharedArrayBuffer (for threads)**: requires COOP/COEP headers. `npm run web` sets `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp` via `src/setupProxy.js` (auto-loaded by react-scripts; restart the dev server after changes). Dev mode shows a warning banner when `crossOriginIsolated` is false; threaded configs then fall back to simulation. Requires Chrome/Edge 92+, Firefox 79+, or Safari 15.2+. `require-corp` means cross-origin subresources (CDN fonts/scripts) must send CORP/CORS headers. Production hosting must set the same headers.
 - **WebGPU availability**: only Chrome/Edge 113+. The app checks `navigator.gpu` and disables the GPU button if unavailable.
 - **Snapshot diffing**: the baseline snapshot is keyed by config `id` + test `name` — adding/renaming configs will break existing comparisons.

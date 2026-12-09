@@ -190,7 +190,7 @@ Use `src/utils/snapshotManager.js` for performance tracking:
 
 ### SharedArrayBuffer Headers
 
-Threads/Worker support requires Cross-Origin-Opener-Policy (COOP) and Cross-Origin-Embedder-Policy (COEP) headers. The dev server is already configured via `react-scripts`.
+Threads/Worker support requires Cross-Origin-Opener-Policy (COOP) and Cross-Origin-Embedder-Policy (COEP) headers. `npm run web` sets them via `src/setupProxy.js`.
 
 ## Toolchain Prerequisites
 
