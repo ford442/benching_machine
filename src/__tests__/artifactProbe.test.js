@@ -1,0 +1,97 @@
+import { artifactUrl, urlExists, probeArtifacts, predictExecution } from '../utils/artifactProbe';
+import registry from '../../shared/benchmark-registry.json';
+
+const res = (status, type = 'application/javascript') => ({
+  ok: status >= 200 && status < 300,
+  status,
+  headers: { get: (h) => (h.toLowerCase() === 'content-type' ? type : null) },
+});
+
+describe('artifactUrl', () => {
+  test('maps repo paths under public/ to served URLs', () => {
+    expect(artifactUrl('public/wasm/swarm.js', '')).toBe('/wasm/swarm.js');
+    expect(artifactUrl('public/wasm/swarm.js', '/app')).toBe('/app/wasm/swarm.js');
+  });
+});
+
+describe('urlExists', () => {
+  test('200 JS is present', async () => {
+    expect(await urlExists('/a.js', async () => res(200))).toBe(true);
+  });
+  test('404 is missing', async () => {
+    expect(await urlExists('/a.js', async () => res(404))).toBe(false);
+  });
+  test('SPA fallback (200 text/html) counts as missing', async () => {
+    expect(await urlExists('/a.js', async () => res(200, 'text/html; charset=utf-8'))).toBe(false);
+  });
+  test('falls back to GET when HEAD is not allowed', async () => {
+    const calls = [];
+    const f = async (_u, o) => { calls.push(o.method); return o.method === 'HEAD' ? res(405) : res(206); };
+    expect(await urlExists('/a.js', f)).toBe(true);
+    expect(calls).toEqual(['HEAD', 'GET']);
+  });
+  test('network errors count as missing', async () => {
+    expect(await urlExists('/a.js', async () => { throw new Error('offline'); })).toBe(false);
+  });
+});
+
+describe('probeArtifacts', () => {
+  const configs = [
+    { id: 'a', artifacts: ['public/wasm/swarm.js', 'public/wasm/swarm.wasm'] },
+    { id: 'b', artifacts: ['public/wasm/swarm.js'] },
+    { id: 'c' },
+  ];
+  test('reports missing files per config, fetches each URL once, skips configs without artifacts', async () => {
+    const seen = [];
+    const fetchImpl = async (url) => { seen.push(url); return url.endsWith('.wasm') ? res(404) : res(200); };
+    const out = await probeArtifacts(configs, { fetchImpl, publicUrl: '' });
+    expect(out.a).toEqual({ required: configs[0].artifacts, missing: ['public/wasm/swarm.wasm'], available: false });
+    expect(out.b.available).toBe(true);
+    expect(out.c).toBeUndefined();
+    expect(seen.filter((u) => u === '/wasm/swarm.js')).toHaveLength(1);
+  });
+});
+
+describe('predictExecution', () => {
+  const caps = { webgpu: true, webgl2: true, crossOriginIsolation: true };
+  const probe = (artifacts = {}, capabilities = caps) => ({ artifacts, capabilities });
+  const cfg = (extra) => ({ id: 'x', compilation: { status: 'real' }, ...extra });
+
+  test('null while probing', () => {
+    expect(predictExecution(cfg(), null)).toBeNull();
+  });
+  test('missing artifact → simulated with the files named', () => {
+    const p = predictExecution(cfg({ artifacts: ['public/a.js'] }), probe({ x: { available: false, missing: ['public/a.js'] } }));
+    expect(p.executionMode).toBe('simulated');
+    expect(p.fallbackReason).toContain('public/a.js');
+  });
+  test('unmet capability → simulated with reason', () => {
+    const p = predictExecution(cfg({ requires: ['webgpu'] }), probe({}, { ...caps, webgpu: false }));
+    expect(p.executionMode).toBe('simulated');
+    expect(p.fallbackReason).toMatch(/WebGPU/);
+  });
+  test('registry-simulated config with nothing to load → simulated by design', () => {
+    expect(predictExecution(cfg({ compilation: { status: 'simulated' } }), probe()).executionMode).toBe('simulated');
+  });
+  test('artifacts present + capabilities met → real', () => {
+    const p = predictExecution(cfg({ artifacts: ['public/a.js'], requires: ['webgpu'] }), probe({ x: { available: true, missing: [] } }));
+    expect(p).toEqual({ executionMode: 'real' });
+  });
+});
+
+describe('registry declarations', () => {
+  test('every artifact path lives under public/ so it can be probed over HTTP', () => {
+    registry.configurations.forEach((c) => (c.artifacts || []).forEach((p) => expect(p).toMatch(/^public\//)));
+  });
+  test('requires[] only uses capabilities the probe knows about', () => {
+    const known = ['webgpu', 'webgl2', 'crossOriginIsolation'];
+    registry.configurations.forEach((c) => (c.requires || []).forEach((r) => expect(known).toContain(r)));
+  });
+  test('every config the browser loader loads from an artifact declares it', () => {
+    const { wasmLoaderConfigs } = registry;
+    ['wasm_rust', 'wasm_as', 'wasm_openmp', 'wasm_max', 'wasm_threads', 'wasm_simd'].forEach((id) => {
+      expect(wasmLoaderConfigs).toContain(id);
+      expect(registry.configurations.find((c) => c.id === id).artifacts.length).toBeGreaterThan(0);
+    });
+  });
+});

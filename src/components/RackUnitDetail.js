@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './RackUnitDetail.css';
+import ExecutionModeBadge from './ExecutionModeBadge';
+import { getExecutionMode, getFallbackReason, getTestMode } from '../utils/executionMode';
 
 // Helper to choose the right background image based on config ID
 const getUnitBackground = (id) => {
@@ -44,7 +46,8 @@ const RackUnitDetail = ({ config, onExit }) => {
           <header className="screen-header">
             <div className="header-left">
               <h3>{config.name.toUpperCase()}</h3>
-              <span className="unit-id">ID: {config.id}</span>
+              <span className="unit-id">ID: {config.id}</span>{' '}
+              <ExecutionModeBadge mode={getExecutionMode(config)} reason={getFallbackReason(config)} />
             </div>
             <button className="close-btn" onClick={onExit}>⏏ EJECT</button>
           </header>
@@ -63,6 +66,19 @@ const RackUnitDetail = ({ config, onExit }) => {
                     <span className="stat-value text-glow">{liveOps.toLocaleString()}</span>
                     <span className="stat-unit">OPS/SEC</span>
                   </div>
+                  {getFallbackReason(config) && (
+                    <div className="fallback-reason" role="note">{getFallbackReason(config)}</div>
+                  )}
+                  {config.tests && config.tests.length > 0 && (
+                    <div className="test-mode-list">
+                      {config.tests.map((t) => (
+                        <div key={t.name} className="test-mode-row">
+                          <span className="test-mode-name">{t.name}</span>
+                          <ExecutionModeBadge compact mode={getTestMode(config, t)} reason={t.fallbackReason || getFallbackReason(config)} />
+                        </div>
+                      ))}
+                    </div>
+                  )}
                   <div className="mini-graph-placeholder">[ LIVE GRAPH FEED ]</div>
                 </div>
               )}

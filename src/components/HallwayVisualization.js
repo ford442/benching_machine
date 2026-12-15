@@ -3,6 +3,7 @@ import './HallwayVisualization.css';
 import Hallway3DView from './Hallway3DView';
 import RackUnitDetail from './RackUnitDetail';
 import CompilerComparisonView from './CompilerComparisonView';
+import SimulationBanner from './SimulationBanner';
 import { scaleBenchmarkData } from '../utils/scaleBenchmarkData';
 
 function HallwayVisualization({ benchmarkData, machineProfile }) {
@@ -60,6 +61,8 @@ function HallwayVisualization({ benchmarkData, machineProfile }) {
           Compiler Charts
         </button>
       </div>
+
+      <SimulationBanner configs={configs} />
 
       <div className="canvas-container" style={{ position: 'relative', overflow: viewMode === 'comparison' ? 'auto' : 'hidden' }}>
 

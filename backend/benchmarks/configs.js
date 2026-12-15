@@ -6,10 +6,17 @@
 
 const { configurations, multipliers, machineProfiles } = require('./configs.generated');
 
+// Every result from this mock runner is simulated: Node has no browser WASM/GPU
+// context, so ops/sec come from registry multipliers. Mirrors the executionMode /
+// fallbackReason fields the web UI records (see src/utils/executionMode.js).
+const CLI_MOCK_REASON = 'CLI mock runner: results are generated from registry multipliers (no WASM/GPU execution in Node).';
+
 const generateResult = (baseScore, variance, name) => ({
   name,
   opsPerSec: Math.round(baseScore + Math.random() * variance),
-  stats: { mean: baseScore ? baseScore / 1000000 : 0, deviation: variance / 1000000, margin: 2 }
+  stats: { mean: baseScore ? baseScore / 1000000 : 0, deviation: variance / 1000000, margin: 2 },
+  executionMode: 'simulated',
+  fallbackReason: CLI_MOCK_REASON
 });
 
 function getMultiplier(configId) {
@@ -78,7 +85,7 @@ async function runConfigsSequential(configIds) {
   for (const id of configIds) {
     const cfg = configurations.find(c => c.id === id) || { id, name: id }; 
     const tests = await runConfig(id);
-    result.configurations.push({ ...cfg, tests });
+    result.configurations.push({ ...cfg, executionMode: 'simulated', fallbackReason: CLI_MOCK_REASON, tests });
   }
   return result;
 }

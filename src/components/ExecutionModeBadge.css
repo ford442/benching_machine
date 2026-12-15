@@ -1,0 +1,64 @@
+.exec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 10px;
+  border: 1px solid currentColor;
+  font-family: 'Courier New', monospace;
+  font-size: 0.65rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: help;
+  line-height: 1.5;
+}
+.exec-badge.compact { padding: 0 6px; font-size: 0.6rem; }
+.exec-badge-icon { font-weight: 700; }
+
+.exec-real      { color: #2ecc71; background: rgba(46, 204, 113, 0.12); }
+.exec-simulated { color: #f39c12; background: rgba(243, 156, 18, 0.12); }
+.exec-partial   { color: #ffd166; background: rgba(255, 209, 102, 0.12); }
+.exec-unknown   { color: #8a8fa3; background: rgba(138, 143, 163, 0.10); }
+
+.sim-banner {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  flex-shrink: 0;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #ffe9c2;
+  background: rgba(243, 156, 18, 0.15);
+  border: 1px solid rgba(243, 156, 18, 0.6);
+}
+.sim-banner.info {
+  color: #cfd3e6;
+  background: rgba(138, 143, 163, 0.12);
+  border-color: rgba(138, 143, 163, 0.5);
+}
+.sim-banner-icon { font-size: 1.1rem; }
+.sim-banner ul { margin: 4px 0 0; padding-left: 18px; max-height: 5.6em; overflow-y: auto; }
+
+.exec-badge.icon-only { padding: 0 5px; margin-left: 6px; }
+
+.test-mode-list { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 0.75rem; }
+.test-mode-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.test-mode-row .test-mode-name { opacity: 0.85; }
+.mode-legend { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.7rem; color: #888; margin-bottom: 8px; }
+
+.fallback-reason { margin-top: 10px; font-size: 0.72rem; color: #f5b041; border-left: 2px solid #f39c12; padding-left: 8px; }
+
+/* Chart labels: keep the name ellipsised but never clip the badge */
+.bar-label, .speedup-label { display: flex; align-items: center; justify-content: flex-end; }
+.bar-label .label-text, .speedup-label .label-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bar-label .exec-badge, .speedup-label .exec-badge, .waterfall-step-label .exec-badge, .heatmap-row-label .exec-badge { flex-shrink: 0; }
+
+/* Rack units are narrow: keep id / badge / score on one line */
+.rack-label-overlay { gap: 6px; }
+.rack-label-overlay .label-id { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.68rem; }
+.rack-label-overlay .label-score { white-space: nowrap; font-size: 0.68rem; }
+.rack-label-overlay .exec-badge { flex-shrink: 0; font-size: 0.52rem; padding: 0 5px; }
