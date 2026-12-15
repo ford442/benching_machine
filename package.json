@@ -19,7 +19,9 @@
     "config:check": "node scripts/generate-benchmark-config.js --check",
     "test": "react-scripts test --watchAll=false",
     "bench:all": "node backend/cli.js run",
-    "check:artifacts": "node scripts/check-artifacts.js"
+    "check:artifacts": "node scripts/check-artifacts.js",
+    "status:generate": "node scripts/generate-status-doc.js",
+    "status:check": "node scripts/generate-status-doc.js --check"
   },
   "keywords": [
     "benchmark",

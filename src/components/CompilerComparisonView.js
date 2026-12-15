@@ -1,6 +1,8 @@
 import React, { useState, useMemo } from 'react';
 import './CompilerComparisonView.css';
 import { saveSnapshot, loadSnapshot, diffSnapshots } from '../utils/snapshotManager';
+import ExecutionModeBadge from './ExecutionModeBadge';
+import { MODE_META, getExecutionMode, getFallbackReason, getTestMode } from '../utils/executionMode';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -61,7 +63,7 @@ function ChartGroupedBars({ configs, diff }) {
         // Gather all (config, ops) pairs for this test
         const rows = activeConfigs.map(c => {
           const test = c.tests.find(t => t.name === testName);
-          return { config: c, ops: test ? test.opsPerSec : null };
+          return { config: c, ops: test ? test.opsPerSec : null, test };
         }).filter(r => r.ops !== null);
 
         if (rows.length === 0) return null;
@@ -71,13 +73,14 @@ function ChartGroupedBars({ configs, diff }) {
           <div key={testName} className="test-group">
             <div className="test-group-label">{testName}</div>
             <div className="bar-rows">
-              {rows.map(({ config, ops }) => {
+              {rows.map(({ config, ops, test }) => {
                 const pct = maxOps > 0 ? (ops / maxOps) * 100 : 0;
                 const delta = diff?.[config.id]?.[testName];
                 return (
                   <div key={config.id} className="bar-row">
                     <div className="bar-label" title={config.compilation?.toolchain}>
-                      {config.name}
+                      <span className="label-text">{config.name}</span>
+                      <ExecutionModeBadge iconOnly compact mode={getTestMode(config, test)} reason={test.fallbackReason || getFallbackReason(config)} />
                     </div>
                     <div className="bar-track">
                       <div
@@ -139,7 +142,8 @@ function ChartSpeedup({ configs, diff }) {
             {showDivider && <div className="family-divider" title={`family: ${family}`} />}
             <div className="speedup-row">
               <div className="speedup-label" title={config.compilation?.toolchain}>
-                {config.name}
+                <span className="label-text">{config.name}</span>
+                <ExecutionModeBadge iconOnly compact mode={getExecutionMode(config)} reason={getFallbackReason(config)} />
               </div>
               <div className="speedup-track">
                 <div
@@ -171,6 +175,9 @@ function ChartSpeedup({ configs, diff }) {
 // ── Chart C: Pipeline Waterfall ───────────────────────────────────────────────
 // Shows multi-stage compilation pipelines: baseline → optimizer → AOT
 
+const modeOf = (c) => ({ mode: getExecutionMode(c), reason: getFallbackReason(c) });
+const testModeOf = (c, t) => ({ mode: getTestMode(c, t), reason: t.fallbackReason || getFallbackReason(c) });
+
 function buildPipelines(configs) {
   const active = configs.filter(c => c.tests && c.tests.length > 0);
 
@@ -184,8 +191,8 @@ function buildPipelines(configs) {
     pipelines.push({
       label: 'JS Optimization Pipeline  (js_inline → minifier/optimizer)',
       steps: [
-        { label: 'JS Inline (baseline)', config: jsBase, ops: avgOps(jsBase) },
-        ...jsOptimizers.map(c => ({ label: c.name, config: c, ops: avgOps(c) })),
+        { label: 'JS Inline (baseline)', config: jsBase, ops: avgOps(jsBase), ...modeOf(jsBase) },
+        ...jsOptimizers.map(c => ({ label: c.name, config: c, ops: avgOps(c), ...modeOf(c) })),
       ],
     });
   }
@@ -198,8 +205,8 @@ function buildPipelines(configs) {
     pipelines.push({
       label: 'WASM C/C++ Feature Pipeline  (emcc scalar → SIMD → Threads → Max)',
       steps: [
-        { label: emccBase.name + ' (scalar)', config: emccBase, ops: avgOps(emccBase) },
-        ...wasmSteps.map(c => ({ label: c.name, config: c, ops: avgOps(c) })),
+        { label: emccBase.name + ' (scalar)', config: emccBase, ops: avgOps(emccBase), ...modeOf(emccBase) },
+        ...wasmSteps.map(c => ({ label: c.name, config: c, ops: avgOps(c), ...modeOf(c) })),
       ],
     });
   }
@@ -213,10 +220,10 @@ function buildPipelines(configs) {
 
     if (baseTest) {
       const steps = [
-        { label: 'asc (base output)', config: asConfig, ops: baseTest.opsPerSec },
+        { label: 'asc (base output)', config: asConfig, ops: baseTest.opsPerSec, ...testModeOf(asConfig, baseTest) },
       ];
-      if (optTest)  steps.push({ label: '+ wasm-opt -O3',   config: asConfig, ops: optTest.opsPerSec });
-      if (aotTest)  steps.push({ label: '+ WasmEdge AOT',   config: asConfig, ops: aotTest.opsPerSec });
+      if (optTest)  steps.push({ label: '+ wasm-opt -O3',   config: asConfig, ops: optTest.opsPerSec, ...testModeOf(asConfig, optTest) });
+      if (aotTest)  steps.push({ label: '+ WasmEdge AOT',   config: asConfig, ops: aotTest.opsPerSec, ...testModeOf(asConfig, aotTest) });
 
       if (steps.length > 1) {
         pipelines.push({
@@ -256,7 +263,10 @@ function ChartWaterfall({ configs }) {
                 const gainPct = prev && prev > 0 ? ((step.ops - prev) / prev) * 100 : null;
                 return (
                   <div key={si} className="waterfall-row">
-                    <div className="waterfall-step-label">{step.label}</div>
+                    <div className="waterfall-step-label">
+                      {step.label}
+                      <ExecutionModeBadge iconOnly compact mode={step.mode} reason={step.reason} />
+                    </div>
                     <div className="waterfall-track">
                       <div
                         className="waterfall-fill"
@@ -333,21 +343,28 @@ function ChartHeatmap({ configs }) {
             <div className="heatmap-row-label" title={config.compilation?.toolchain}>
               <span style={{ width: 8, height: 8, borderRadius: 2, background: config.color, display: 'inline-block', marginRight: 6, flexShrink: 0 }} />
               {config.name}
+              <ExecutionModeBadge iconOnly compact mode={getExecutionMode(config)} reason={getFallbackReason(config)} />
             </div>
             {testNames.map(testName => {
               const test = config.tests.find(t => t.name === testName);
               const ops = test ? test.opsPerSec : null;
               const pct = ops != null && colMax[testName] > 0 ? (ops / colMax[testName]) * 100 : 0;
+              const mode = test ? getTestMode(config, test) : null;
+              // Hatched cells = not a real measurement
+              const hatch = mode === 'simulated' || mode === 'partial'
+                ? 'repeating-linear-gradient(45deg, rgba(0,0,0,0.45) 0 3px, transparent 3px 6px), '
+                : '';
               return (
                 <div
                   key={testName}
                   className="heatmap-cell"
-                  style={{ background: ops != null ? heatColor(pct) : '#0a0a0f' }}
+                  style={{ background: ops != null ? `${hatch}${heatColor(pct)}` : '#0a0a0f' }}
                 >
                   {ops != null ? `${Math.round(pct)}%` : '—'}
                   <div className="cell-tooltip">
                     {config.name} / {testName}<br />
-                    {fmtOps(ops)} ops/s ({Math.round(pct)}% of best)
+                    {fmtOps(ops)} ops/s ({Math.round(pct)}% of best)<br />
+                    {mode ? MODE_META[mode].label : ''}{test && test.fallbackReason ? ` — ${test.fallbackReason}` : ''}
                   </div>
                 </div>
               );
@@ -360,7 +377,7 @@ function ChartHeatmap({ configs }) {
         <span>0%</span>
         <div className="legend-gradient" />
         <span>100% (best)</span>
-        <span style={{ marginLeft: 16 }}>Cells show % of column best. Hover for absolute value.</span>
+        <span style={{ marginLeft: 16 }}>Cells show % of column best. Hatched = simulated/partial. Hover for absolute value.</span>
       </div>
     </div>
   );
@@ -432,6 +449,13 @@ function CompilerComparisonView({ benchmarkData }) {
         {!hasSnapshot && (
           <span className="snap-label">Save results as a baseline to track changes when compilers upgrade.</span>
         )}
+      </div>
+
+      <div className="mode-legend">
+        {['real', 'simulated', 'partial', 'unknown'].map(m => (
+          <span key={m}><ExecutionModeBadge compact mode={m} /></span>
+        ))}
+        <span>Execution mode of each bar/row — hover a badge for the reason.</span>
       </div>
 
       {/* Active chart */}

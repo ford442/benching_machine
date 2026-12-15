@@ -10,7 +10,7 @@
       "compilation": { "family": "js", "toolchain": "V8 JIT", "backend": "V8", "language": "JavaScript", "optLevel": "none", "flags": [], "postProcess": [], "status": "simulated" },
       "multiplier": 1.05 },
     { "id": "js_wasm_std", "name": "JS + WASM", "desc": "Vanilla WASM Loading", "color": "#654ff0",
-      "compilation": { "family": "wasm", "toolchain": "WebAssembly.compile()", "backend": "Browser WASM engine", "language": "WebAssembly", "optLevel": "none", "flags": [], "postProcess": [], "status": "real" },
+      "compilation": { "family": "wasm", "toolchain": "WebAssembly.compile()", "backend": "Browser WASM engine", "language": "WebAssembly", "optLevel": "none", "flags": [], "postProcess": [], "status": "simulated" },
       "multiplier": 2.5 },
 
     { "id": "js_terser", "name": "JS + Terser", "desc": "Minified & Mangled", "color": "#fab1a0",
@@ -35,10 +35,10 @@
       "multiplier": 0.8 },
     { "id": "wasm_rust", "name": "Rust (wasm-pack)", "desc": "LLVM/Rust Toolchain", "color": "#dea584",
       "compilation": { "family": "wasm", "toolchain": "wasm-pack", "backend": "LLVM", "language": "Rust", "optLevel": "O3", "flags": ["--release"], "postProcess": [], "status": "real" },
-      "multiplier": 2.5 },
+      "multiplier": 2.5, "artifacts": ["public/benchmarks/rust/rust_benchmark.js", "public/benchmarks/rust/rust_benchmark_bg.wasm"] },
     { "id": "wasm_cheerp", "name": "Cheerp (C++)", "desc": "C++ Toolchain", "color": "#d63031",
       "compilation": { "family": "wasm", "toolchain": "Cheerp", "backend": "Cheerp/LLVM", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-target cheerp-wasm"], "postProcess": [], "status": "simulated" },
-      "multiplier": 2.45 },
+      "multiplier": 2.45, "artifacts": ["public/benchmarks/cheerp/cheerp_benchmark.js"] },
     { "id": "wasm_emcc", "name": "Emscripten (C)", "desc": "Pure C→WASM Baseline", "color": "#a29bfe",
       "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C", "optLevel": "O3", "flags": ["-O3", "-s WASM=1"], "postProcess": [], "status": "simulated" },
       "multiplier": 2.4 },
@@ -48,20 +48,20 @@
 
     { "id": "wasm_as", "name": "AssemblyScript Suite", "desc": "Base vs Optimized vs AOT", "color": "#007acc",
       "compilation": { "family": "wasm", "toolchain": "asc", "backend": "Binaryen", "language": "AssemblyScript", "optLevel": "O3s", "flags": ["-O3", "--runtime minimal"], "postProcess": ["wasm-opt -O3", "WasmEdge AOT"], "status": "real" },
-      "multiplier": 2.3 },
+      "multiplier": 2.3, "artifacts": ["public/benchmarks/physics/candy_physics.js", "public/benchmarks/physics/candy_physics.wasm"] },
 
     { "id": "wasm_simd", "name": "WASM + SIMD", "desc": "Vector Operations", "color": "#2ecc71",
       "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-msimd128", "-s WASM=1"], "postProcess": [], "status": "real" },
-      "multiplier": 3.5 },
+      "multiplier": 3.5, "artifacts": ["public/wasm/swarm.js", "public/wasm/swarm.wasm"] },
     { "id": "wasm_threads", "name": "WASM + Threads", "desc": "SharedArrayBuffer", "color": "#e84393",
       "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-s USE_PTHREADS=1"], "postProcess": [], "status": "real" },
-      "multiplier": 4.0 },
+      "multiplier": 4.0, "artifacts": ["public/wasm/swarm.js", "public/wasm/swarm.wasm"], "requires": ["crossOriginIsolation"] },
     { "id": "wasm_openmp", "name": "WASM + OpenMP", "desc": "OMP Runtime + libomp", "color": "#ff4757",
       "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-fopenmp", "-s USE_PTHREADS=1"], "postProcess": [], "status": "real" },
-      "multiplier": 4.3 },
+      "multiplier": 4.3, "artifacts": ["public/wasm/swarm.js", "public/wasm/swarm.wasm"], "requires": ["crossOriginIsolation"] },
     { "id": "wasm_max", "name": "WASM Max", "desc": "Threads + SIMD (No OMP)", "color": "#ff0000",
       "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-msimd128", "-s USE_PTHREADS=1"], "postProcess": ["wasm-opt -O3"], "status": "real" },
-      "multiplier": 4.5 },
+      "multiplier": 4.5, "artifacts": ["public/wasm/swarm.js", "public/wasm/swarm.wasm"], "requires": ["crossOriginIsolation"] },
 
     { "id": "wasm64", "name": "WASM64", "desc": "64-bit Memory Address Space", "color": "#1abc9c",
       "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-s WASM=2", "-s USE_PTHREADS=1"], "postProcess": [], "status": "simulated" },
@@ -72,16 +72,16 @@
 
     { "id": "webgl_compute", "name": "WebGL Compute", "desc": "Fragment Shader Compute", "color": "#00d4ff",
       "compilation": { "family": "gpu", "toolchain": "GLSL→GPU driver", "backend": "GPU (fragment shader)", "language": "GLSL ES 3.0", "optLevel": "driver", "flags": [], "postProcess": [], "status": "real" },
-      "multiplier": 8.0 },
+      "multiplier": 8.0, "requires": ["webgl2"] },
     { "id": "webgpu_compute", "name": "WebGPU Compute", "desc": "WGSL Compute Shaders", "color": "#8e44ad",
       "compilation": { "family": "gpu", "toolchain": "WGSL→GPU driver", "backend": "GPU (compute shader)", "language": "WGSL", "optLevel": "driver", "flags": [], "postProcess": [], "status": "real" },
-      "multiplier": 12.0 },
+      "multiplier": 12.0, "requires": ["webgpu"] },
     { "id": "webgpu_dispatch", "name": "WebGPU Dispatch Overhead", "desc": "JS ↔ GPU Binding Stress", "color": "#e67e22",
       "compilation": { "family": "gpu", "toolchain": "WGSL→GPU driver", "backend": "GPU (compute shader)", "language": "WGSL", "optLevel": "driver", "flags": [], "postProcess": [], "status": "real" },
-      "multiplier": 10.0 },
+      "multiplier": 10.0, "requires": ["webgpu"] },
     { "id": "webgpu_dispatch_wasm", "name": "WebGPU Dispatch (WASM)", "desc": "Real C++ via Emscripten + Dawn (experimental)", "color": "#c0392b",
       "compilation": { "family": "wasm", "toolchain": "emcc→Dawn glue", "backend": "Emscripten/WebGPU", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-s USE_WEBGPU=1"], "postProcess": [], "status": "experimental" },
-      "multiplier": 2.5 }
+      "multiplier": 2.5, "artifacts": ["public/wasm/webgpu_bench.js", "public/wasm/webgpu_bench.wasm"], "requires": ["webgpu"] }
   ],
 
   "wasmLoaderConfigs": [

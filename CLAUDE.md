@@ -19,7 +19,10 @@ benching_machine/
 ├── shared/
 │   └── benchmark-registry.json # CANONICAL config source (hand-edited — see below)
 ├── scripts/
-│   └── generate-benchmark-config.js  # Generates configs.generated.js + benchmarkRegistry.js
+│   ├── generate-benchmark-config.js  # Generates configs.generated.js + benchmarkRegistry.js
+│   ├── generate-status-doc.js        # Regenerates the table in BENCHMARKS_STATUS.md (--check in CI)
+│   ├── check-artifacts.js            # Declared artifacts vs registry status
+│   └── lib/status.js                 # Shared "effective status" rule for the two scripts above
 ├── backend/
 │   ├── cli.js                  # CLI entry point (Commander.js)
 │   ├── server.js               # Optional Express API (port 4000)
@@ -45,9 +48,13 @@ benching_machine/
 │   │   ├── HallwayVisualization.js  # View mode switcher (hallway / charts)
 │   │   ├── Hallway3DView.js    # Immersive server rack view
 │   │   ├── RackUnitDetail.js   # Zoomed per-rack unit detail
-│   │   └── CompilerComparisonView.js  # Analytical compiler charts
+│   │   ├── CompilerComparisonView.js  # Analytical compiler charts
+│   │   ├── ExecutionModeBadge.js      # ✓ Real / ~ Simulated / ⚠ Partial badge (+ fallback tooltip)
+│   │   └── SimulationBanner.js        # Banner when >50% of the suite is simulated
 │   └── utils/
-│       ├── wasmLoader.js       # Dynamic WASM module loader
+│       ├── wasmLoader.js       # Dynamic WASM module loader (throws typed LoaderError)
+│       ├── artifactProbe.js    # Startup HEAD-check of registry artifacts + browser capability probe
+│       ├── executionMode.js    # executionMode / fallbackReason helpers (tagging, summaries, stats)
 │       ├── machineProfiles.js  # Re-exports generated machineProfiles + helpers
 │       └── snapshotManager.js  # Save/load/diff benchmark snapshots
 ├── public/
@@ -154,7 +161,7 @@ Benchmark configuration has a **single hand-edited source file**: `shared/benchm
 
 3. **`src/utils/wasmLoader.js`** — if the config loads a WASM artifact, add a `case` for its `id` pointing to the artifact path.
 
-4. **`BENCHMARKS_STATUS.md`** — add a row documenting real vs simulated status.
+4. **`BENCHMARKS_STATUS.md`** — the status table is generated: run `npm run status:generate` and commit it (`npm run status:check` runs in CI). If the config loads a build artifact, list it in the registry's `artifacts[]` (and any browser needs in `requires[]`); a config is only labelled Real in the docs when those artifacts are in the repo.
 
 Hand-editing the config data in `backend/benchmarks/configs.js`, `src/components/BenchmarkRunner.js`, `src/utils/machineProfiles.js`, or either `*.generated.js` file will be overwritten (or caught by `npm run config:check`) the next time the registry is regenerated.
 
@@ -233,13 +240,16 @@ Use **Save Results** / **Compare to Saved** buttons in BenchmarkRunner to track 
 
 ## Real vs Simulated Benchmarks
 
-See `BENCHMARKS_STATUS.md` for full detail. Summary:
+`BENCHMARKS_STATUS.md` is the single authoritative status document. Every result the web UI produces carries
+`executionMode: 'real' | 'simulated' | 'partial'` and, when not real, a `fallbackReason` string; the UI shows these as
+badges (rack units, unit detail, all compiler charts) and a banner when >50% of the suite is simulated.
+Results without the field (old snapshots/baselines) display as "Unverified". Summary:
 
 | Config | Status | Notes |
 |--------|--------|-------|
-| wasm_rust | Real | Build with `npm run build:rust` |
-| wasm_openmp / wasm_max | Real | Build with `npm run build:omp` |
-| wasm_as (physics) | Real | Build with `npm run build:physics` |
+| wasm_rust | Real only once built | `npm run build:rust`; artifact is not committed, so a stock checkout simulates it |
+| wasm_openmp / wasm_max | Real | Artifact committed; rebuild with `npm run build:omp`. Needs COOP/COEP isolation |
+| wasm_as (physics) | Partial | Base run is real (artifact committed); wasm-opt / AOT bars are derived ×1.3 / ×2.0 |
 | webgl_compute / webgpu_compute | Real (web only) | Requires browser with WebGL2/WebGPU |
 | wasm_cheerp | Simulated | Needs Cheerp toolchain installed |
 | js_* | Simulated (multipliers) | Pure JS, no build step needed |

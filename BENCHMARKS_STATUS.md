@@ -1,33 +1,76 @@
 # Benchmark Status Reference
 
-This document tracks which benchmarks are **real** (actual implementation exists) vs **simulated** (using multipliers for estimation).
+This is the **single authoritative** status document (the former `docs/BENCHMARKS_STATUS.md` was merged into it).
+It records which benchmarks run **real** code and which are **simulated** (ops/sec generated from a registry multiplier).
+
+> **Rule:** a config is labelled **Real** only if its registry status is `real` *and* every build artifact it declares
+> exists in the repository. Nothing in CI builds WASM artifacts yet, so a missing artifact means the config is simulated.
 
 ## Summary by Config
 
-| Config ID | Name | Status | Notes |
-|-----------|------|--------|-------|
-| `js_inline` | Inline Script | Simulated | Pure V8 JIT baseline |
-| `js_external` | External File | Simulated | Same runtime as inline, +loading |
-| `js_wasm_std` | JS + WASM | Real | Standard WebAssembly loading |
-| `js_terser` | JS + Terser | Simulated | Minor compilation overhead |
-| `js_closure` | Closure Compiler | Simulated | Advanced optimizations |
-| `js_esbuild` | esbuild | Simulated | Modern Go-based bundler |
-| `js_swc` | SWC | Simulated | Rust-based transpiler |
-| `js_tsc` | TypeScript (tsc) | Simulated | Official TS compiler |
-| `js_bigint` | JS BigInt | Simulated | BigInt math is slower than float |
-| `wasm_rust` | Rust (wasm-pack) | Real | Build: `npm run build:rust` |
-| `wasm_cheerp` | Cheerp (C++) | Simulated | Requires Cheerp toolchain (not in most envs) |
-| `wasm_emcc` | Emscripten (C) | Simulated | Pure C→WASM baseline |
-| `wasm_javy` | Javy (JS→WASM) | Simulated | JS-in-WASM has overhead |
-| `wasm_as` | AssemblyScript Suite | Real | Build: `npm run build:physics` |
-| `wasm_simd` | WASM + SIMD | Real | SIMD vector operations |
-| `wasm_threads` | WASM + Threads | Real | SharedArrayBuffer support |
-| `wasm_openmp` | WASM + OpenMP | Real | Build: `npm run build:omp` |
-| `wasm_max` | WASM Max | Real | Threads + SIMD (no OpenMP) |
-| `wasm64` | WASM64 | Simulated | 64-bit memory addressing (new) |
-| `wasmfs` | WASMFS | Simulated | In-memory filesystem (new) |
-| `webgl_compute` | WebGL Compute | Real | Fragment shader compute (browser) |
-| `webgpu_compute` | WebGPU Compute | Real | Compute shader (Chrome 113+) |
+The table below is generated from `shared/benchmark-registry.json` (`compilation.status`, `artifacts[]`, `requires[]`)
+plus artifact presence in the repo. Edit the registry and run `npm run status:generate`; CI runs `npm run status:check`
+and fails if this table is stale.
+
+<!-- BEGIN GENERATED STATUS TABLE (npm run status:generate) -->
+<!-- Do not edit by hand: regenerated from shared/benchmark-registry.json. CI fails if stale. -->
+
+**8 of 24 configs** can run real code from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records `executionMode` and `fallbackReason` (see below).
+
+| Config ID | Name | Family | Registry status | Artifacts | Effective status | Needs at runtime |
+|-----------|------|--------|-----------------|-----------|------------------|------------------|
+| `js_inline` | Inline Script | js | simulated | — | ⚠️ Simulated | — |
+| `js_external` | External File | js | simulated | — | ⚠️ Simulated | — |
+| `js_wasm_std` | JS + WASM | wasm | simulated | — | ⚠️ Simulated | — |
+| `js_terser` | JS + Terser | js | simulated | — | ⚠️ Simulated | — |
+| `js_closure` | Closure Compiler | js | simulated | — | ⚠️ Simulated | — |
+| `js_esbuild` | esbuild | js | simulated | — | ⚠️ Simulated | — |
+| `js_swc` | SWC | js | simulated | — | ⚠️ Simulated | — |
+| `js_tsc` | TypeScript (tsc) | js | simulated | — | ⚠️ Simulated | — |
+| `js_bigint` | JS BigInt | js | simulated | — | ⚠️ Simulated | — |
+| `wasm_rust` | Rust (wasm-pack) | wasm | real | ✗ missing: `public/benchmarks/rust/rust_benchmark.js`, `public/benchmarks/rust/rust_benchmark_bg.wasm` | ⚠️ Simulated (artifact not in repo) | — |
+| `wasm_cheerp` | Cheerp (C++) | wasm | simulated | ✗ missing: `public/benchmarks/cheerp/cheerp_benchmark.js` | ⚠️ Simulated | — |
+| `wasm_emcc` | Emscripten (C) | wasm | simulated | — | ⚠️ Simulated | — |
+| `wasm_javy` | Javy (JS→WASM) | wasm | simulated | — | ⚠️ Simulated | — |
+| `wasm_as` | AssemblyScript Suite | wasm | real | ✓ in repo | ✅ Real | — |
+| `wasm_simd` | WASM + SIMD | wasm | real | ✓ in repo | ✅ Real | — |
+| `wasm_threads` | WASM + Threads | wasm | real | ✓ in repo | ✅ Real | COOP/COEP isolation |
+| `wasm_openmp` | WASM + OpenMP | wasm | real | ✓ in repo | ✅ Real | COOP/COEP isolation |
+| `wasm_max` | WASM Max | wasm | real | ✓ in repo | ✅ Real | COOP/COEP isolation |
+| `wasm64` | WASM64 | wasm | simulated | — | ⚠️ Simulated | — |
+| `wasmfs` | WASMFS | wasm | simulated | — | ⚠️ Simulated | — |
+| `webgl_compute` | WebGL Compute | gpu | real | — | ✅ Real | WebGL2 |
+| `webgpu_compute` | WebGPU Compute | gpu | real | — | ✅ Real | WebGPU |
+| `webgpu_dispatch` | WebGPU Dispatch Overhead | gpu | real | — | ✅ Real | WebGPU |
+| `webgpu_dispatch_wasm` | WebGPU Dispatch (WASM) | wasm | experimental | ✗ missing: `public/wasm/webgpu_bench.js`, `public/wasm/webgpu_bench.wasm` | ⚠️ Simulated (artifact not in repo) | WebGPU |
+
+<!-- END GENERATED STATUS TABLE -->
+
+## Execution mode in the app
+
+"Registry status" and "Effective status" above describe what a stock checkout *can* do. What a particular run
+*did* is recorded on every result, because browser conditions (WebGPU, cross-origin isolation, a failed module load)
+can still force a fallback.
+
+| Field | Where | Values |
+|-------|-------|--------|
+| `executionMode` | each test result, and the config that owns it | `real` — measured by running the artifact/API · `simulated` — multiplier or fixed constant · `partial` (config only) — some tests real, some derived/simulated |
+| `fallbackReason` | any result that is not `real` | Human-readable cause, e.g. *Required build artifact not found: …*, *WebGPU is unavailable…*, *Derived from the measured base result with a fixed gain factor* |
+
+Data saved before these fields existed (older snapshots, `public/baseline-benchmarks.json`) has no mode and is shown as
+**? Unverified** — it is never assumed to be real.
+
+What you see in the UI:
+
+- **Rack units / unit detail**: ✓ Real · ~ Simulated · ⚠ Partial · ? Unverified badge; hover for the `fallbackReason`. The unit detail also lists the mode of each test.
+- **Compiler Charts**: an icon badge on every bar/row/step (hover for the reason); heatmap cells for simulated/partial results are hatched.
+- **Banner**: shown above the views when more than half of the configs that have results are simulated, grouped by reason.
+- **Dev-mode config list**: `src/utils/artifactProbe.js` HEAD-checks every declared artifact at startup and probes WebGPU/WebGL2/cross-origin isolation, so each config shows *Ready* or *Will simulate* (with the reason) before you run anything.
+
+Known partial config: `wasm_as` — the base Fibonacci run is measured, but the **wasm-opt** and **WasmEdge AOT** bars are
+the base result × a fixed factor (1.3× / 2.0×), so they are tagged `simulated` and the config is `partial`.
+
+The CLI mock runner used by `backend/server.js` (`backend/benchmarks/configs.js`) tags everything `simulated`.
 
 ## Building Real WASM Benchmarks
 
@@ -82,7 +125,18 @@ If GPU tests fail to initialize:
 - Check browser console for `navigator.gpu` availability
 - Verify COOP/COEP headers are set (dev server sets these)
 
+## CLI (`npm run bench`)
+
+| Suite | Status | Notes |
+|-------|--------|-------|
+| CPU (`--cpu`) | ✅ Real | Benchmark.js: Fibonacci, prime check, matrix multiply in Node. |
+| Memory (`--memory`) | ✅ Real | Benchmark.js in Node. |
+| Compilation (`--compilation`) | ✅ Real | Compiles an inline binary with `new WebAssembly.Module()`. |
+| GPU (`--gpu`) | ⚠️ Simulated | Node has no WebGL/WebGPU context; pure-JS CPU implementations approximate the workload and are labelled "CPU". |
+
 ## Performance Expectations
+
+These are the **simulation multipliers** from the registry (used when a config is simulated), not measurements.
 
 ### CPU-Only Baseline (js_inline = 1.0×)
 - **WASM** (no threads/SIMD): **2.3–2.5×**
@@ -171,28 +225,22 @@ For realistic comparison across hardware:
 
 ## Testing New Configs
 
-When adding a new config (e.g., `wasm_simdx4`):
+Config data lives in one place, `shared/benchmark-registry.json` (see `CLAUDE.md` → "How to Add a New Compilation Config").
+When adding a config (e.g., `wasm_simdx4`):
 
-1. **Add to `backend/benchmarks/configs.js`**
-   - Add config object
-   - Add `getMultiplier()` case with realistic estimate
-
-2. **Add to `src/components/BenchmarkRunner.js`**
-   - Mirror config in frontend `configurations[]`
-   - If it's a WASM config, add to `wasmConfigs[]`
-   - Add `mockRunConfig()` case if custom simulation needed
-
-3. **Test via web UI**
-   - Load baseline: "💾 Load CPU Baseline"
-   - Verify new config appears in hallway/chart
-   - Run "▶ Run Full Suite" to replace with real data
-
-4. **Document status**
-   - Update this file (`BENCHMARKS_STATUS.md`)
-   - Mark as "Real" only if build artifacts exist
-   - Record multiplier estimate for simulation
+1. Add it to `configurations[]` in the registry with `compilation.status`, a `multiplier`, and — if it loads a build
+   artifact — `artifacts: ["public/…"]` (and `requires: ["webgpu" | "webgl2" | "crossOriginIsolation"]` if applicable).
+2. `npm run config:generate` and `npm run status:generate`; commit the regenerated files.
+3. If it loads a WASM artifact, add a `case` in `src/utils/wasmLoader.js` and the id to `wasmLoaderConfigs`.
+4. Test via the web UI: "💾 Load CPU Baseline" to see it in the hallway, then "▶ Run Full Suite" and check the badge —
+   a **~ Simulated** badge tells you the real path was not taken, and its tooltip says why.
+5. Only mark it `real` if the artifact is committed (or a CI build step produces it). `npm run check:artifacts` verifies this.
 
 ## Troubleshooting
+
+### Everything shows ~ Simulated
+- **Cause**: artifacts are not built/served, or the page lacks WebGPU / cross-origin isolation.
+- **Fix**: hover a badge for the exact `fallbackReason`; build per the commands above; run `npm run check:artifacts`.
 
 ### GPU benchmarks show 0 ops/sec
 - **Cause**: Browser doesn't support WebGL2 or WebGPU
@@ -212,5 +260,5 @@ When adding a new config (e.g., `wasm_simdx4`):
 
 ---
 
-**Last Updated**: May 5, 2026
+**Last Updated**: December 15, 2026
 **Maintainers**: Benchmark suite team

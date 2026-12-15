@@ -48,7 +48,7 @@ export const configurations = [
       "optLevel": "none",
       "flags": [],
       "postProcess": [],
-      "status": "real"
+      "status": "simulated"
     }
   },
   {
@@ -176,7 +176,11 @@ export const configurations = [
       ],
       "postProcess": [],
       "status": "real"
-    }
+    },
+    "artifacts": [
+      "public/benchmarks/rust/rust_benchmark.js",
+      "public/benchmarks/rust/rust_benchmark_bg.wasm"
+    ]
   },
   {
     "id": "wasm_cheerp",
@@ -195,7 +199,10 @@ export const configurations = [
       ],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "artifacts": [
+      "public/benchmarks/cheerp/cheerp_benchmark.js"
+    ]
   },
   {
     "id": "wasm_emcc",
@@ -252,7 +259,11 @@ export const configurations = [
         "WasmEdge AOT"
       ],
       "status": "real"
-    }
+    },
+    "artifacts": [
+      "public/benchmarks/physics/candy_physics.js",
+      "public/benchmarks/physics/candy_physics.wasm"
+    ]
   },
   {
     "id": "wasm_simd",
@@ -272,7 +283,11 @@ export const configurations = [
       ],
       "postProcess": [],
       "status": "real"
-    }
+    },
+    "artifacts": [
+      "public/wasm/swarm.js",
+      "public/wasm/swarm.wasm"
+    ]
   },
   {
     "id": "wasm_threads",
@@ -291,7 +306,14 @@ export const configurations = [
       ],
       "postProcess": [],
       "status": "real"
-    }
+    },
+    "artifacts": [
+      "public/wasm/swarm.js",
+      "public/wasm/swarm.wasm"
+    ],
+    "requires": [
+      "crossOriginIsolation"
+    ]
   },
   {
     "id": "wasm_openmp",
@@ -311,7 +333,14 @@ export const configurations = [
       ],
       "postProcess": [],
       "status": "real"
-    }
+    },
+    "artifacts": [
+      "public/wasm/swarm.js",
+      "public/wasm/swarm.wasm"
+    ],
+    "requires": [
+      "crossOriginIsolation"
+    ]
   },
   {
     "id": "wasm_max",
@@ -333,7 +362,14 @@ export const configurations = [
         "wasm-opt -O3"
       ],
       "status": "real"
-    }
+    },
+    "artifacts": [
+      "public/wasm/swarm.js",
+      "public/wasm/swarm.wasm"
+    ],
+    "requires": [
+      "crossOriginIsolation"
+    ]
   },
   {
     "id": "wasm64",
@@ -389,7 +425,10 @@ export const configurations = [
       "flags": [],
       "postProcess": [],
       "status": "real"
-    }
+    },
+    "requires": [
+      "webgl2"
+    ]
   },
   {
     "id": "webgpu_compute",
@@ -405,7 +444,10 @@ export const configurations = [
       "flags": [],
       "postProcess": [],
       "status": "real"
-    }
+    },
+    "requires": [
+      "webgpu"
+    ]
   },
   {
     "id": "webgpu_dispatch",
@@ -421,7 +463,10 @@ export const configurations = [
       "flags": [],
       "postProcess": [],
       "status": "real"
-    }
+    },
+    "requires": [
+      "webgpu"
+    ]
   },
   {
     "id": "webgpu_dispatch_wasm",
@@ -440,7 +485,14 @@ export const configurations = [
       ],
       "postProcess": [],
       "status": "experimental"
-    }
+    },
+    "artifacts": [
+      "public/wasm/webgpu_bench.js",
+      "public/wasm/webgpu_bench.wasm"
+    ],
+    "requires": [
+      "webgpu"
+    ]
   }
 ];
 

@@ -3,6 +3,10 @@ import './BenchmarkRunner.css';
 import { loadWasmModule } from '../utils/wasmLoader';
 import { loadWebGPUWasmBench } from '../utils/webgpuWasmBenchLoader';
 import { configurations, multipliers, wasmLoaderConfigs } from '../generated/benchmarkRegistry';
+import { REASONS, describeFailure, tagResults, summarizeExecution } from '../utils/executionMode';
+import { predictExecution } from '../utils/artifactProbe';
+import { useArtifactProbe } from '../hooks/useArtifactProbe';
+import ExecutionModeBadge from './ExecutionModeBadge';
 
 const calculateScore = (config) => {
   if (!config.tests || config.tests.length === 0) return 0;
@@ -18,30 +22,11 @@ const generateResult = (baseScore, variance, name) => ({
 // WASM-supported configs (attempt real WASM load before falling back to simulation)
 const wasmConfigs = wasmLoaderConfigs;
 
-const simulateWebGPUWasmDispatch = () => new Promise((resolve) => {
-  setTimeout(() => {
-    resolve([
-      {
-        name: 'Dispatch Overhead (WASM FPS)',
-        opsPerSec: 45000 + Math.random() * 5000,
-        stats: { mean: 0.11, deviation: 0.01, margin: 2 }
-      },
-      {
-        name: 'Command Encoding Ops/Sec (WASM)',
-        opsPerSec: 54000 + Math.random() * 6000,
-        stats: { mean: 0.09, deviation: 0.01, margin: 2 }
-      }
-    ]);
-  }, 1200 + Math.random() * 400);
-});
-
 async function runWebGPUWasmDispatch() {
   const numFrames = 5000;
   const bench = await loadWebGPUWasmBench();
 
-  if (!bench) {
-    return simulateWebGPUWasmDispatch();
-  }
+  if (!bench) return null; // caller records why and simulates
 
   const fps = await bench.runGenerativeShaderOverhead(numFrames);
   const totalTimeMs = numFrames / (fps / 1000);
@@ -52,14 +37,16 @@ async function runWebGPUWasmDispatch() {
       opsPerSec: fps,
       stats: { mean: totalTimeMs, deviation: 0, margin: 0 },
       timeMs: totalTimeMs,
-      source: bench.source || 'real-wasm'
+      source: bench.source || 'real-wasm',
+      executionMode: 'real'
     },
     {
       name: 'Command Encoding Ops/Sec (WASM)',
       opsPerSec: fps * 1.2,
       stats: { mean: totalTimeMs / 1.2, deviation: 0, margin: 0 },
       timeMs: totalTimeMs / 1.2,
-      source: bench.source || 'real-wasm'
+      source: bench.source || 'real-wasm',
+      executionMode: 'real'
     }
   ];
 }
@@ -136,7 +123,8 @@ async function runWasmBenchmark(wasmModule, configId, options = {}) {
       rawSamples,
       runs,
       iterationsPerRun,
-      timestamp
+      timestamp,
+      executionMode: 'real'
     };
     results.push(baseResult);
 
@@ -151,7 +139,9 @@ async function runWasmBenchmark(wasmModule, configId, options = {}) {
         rawSamples: rawSamples.map(s => s * 1.3),
         runs,
         iterationsPerRun,
-        timestamp
+        timestamp,
+        executionMode: 'simulated',
+        fallbackReason: `${REASONS.derived} (wasm-opt stage assumed ×1.3; the optimised binary is not loaded or timed.)`
       });
       results.push({
         name: 'Fibonacci (WasmEdge AOT)',
@@ -162,13 +152,18 @@ async function runWasmBenchmark(wasmModule, configId, options = {}) {
         rawSamples: rawSamples.map(s => s * 2.0),
         runs,
         iterationsPerRun,
-        timestamp
+        timestamp,
+        executionMode: 'simulated',
+        fallbackReason: `${REASONS.derived} (WasmEdge AOT stage assumed ×2.0; AOT is not executed in the browser.)`
       });
     }
   }
 
   // --- 2. Physics / Boids (Multi-Agent) ---
-  if (configId.includes('openmp') || configId.includes('threads') || wasmModule.update_boids) {
+  // Only time the workload if the module really exports a step function; timing an
+  // empty loop would report a meaningless (huge) ops/sec as if it were measured.
+  const stepBoids = wasmModule.update_boids_openmp || wasmModule.update_boids;
+  if (stepBoids) {
     if (wasmModule.init_boids) wasmModule.init_boids(1000);
 
     const iterationsPerRun = options.iterations ?? 500;
@@ -176,8 +171,7 @@ async function runWasmBenchmark(wasmModule, configId, options = {}) {
     // Warm-up
     for (let w = 0; w < warmUpRuns; w++) {
       for (let i = 0; i < iterationsPerRun; i++) {
-        if (wasmModule.update_boids_openmp) wasmModule.update_boids_openmp(0.016);
-        else if (wasmModule.update_boids) wasmModule.update_boids(0.016);
+        stepBoids.call(wasmModule, 0.016);
       }
     }
 
@@ -186,8 +180,7 @@ async function runWasmBenchmark(wasmModule, configId, options = {}) {
     for (let r = 0; r < runs; r++) {
       const startTime = performance.now();
       for (let i = 0; i < iterationsPerRun; i++) {
-        if (wasmModule.update_boids_openmp) wasmModule.update_boids_openmp(0.016);
-        else if (wasmModule.update_boids) wasmModule.update_boids(0.016);
+        stepBoids.call(wasmModule, 0.016);
       }
       const elapsedMs = performance.now() - startTime;
       rawSamples.push(iterationsPerRun / (elapsedMs / 1000));
@@ -206,7 +199,8 @@ async function runWasmBenchmark(wasmModule, configId, options = {}) {
       rawSamples,
       runs,
       iterationsPerRun,
-      timestamp
+      timestamp,
+      executionMode: 'real'
     });
   }
 
@@ -223,7 +217,9 @@ async function runWasmBenchmark(wasmModule, configId, options = {}) {
       rawSamples: [avgOpsPerSec],
       runs: 1,
       iterationsPerRun,
-      timestamp
+      timestamp,
+      executionMode: 'simulated',
+      fallbackReason: REASONS.noEntryPoints
     }];
   }
 
@@ -253,108 +249,132 @@ async function runBaselineForConfig(config) {
   });
 }
 
-const mockRunConfig = async (configId) => {
-  // 1. REAL GPU BENCHMARKING
-  if (configId === 'webgl_compute' || configId === 'webgpu_compute' || configId === 'webgpu_dispatch') {
-    try {
-      if (window.GPUBenchmarkRunner) {
-        const runner = new window.GPUBenchmarkRunner();
-        let results;
-        if (configId === 'webgl_compute') {
-          results = await runner.runWebGLBenchmarks();
-        } else if (configId === 'webgpu_dispatch') {
-          results = await runner.runWebGPUDispatchOverhead();
-        } else {
-          results = await runner.runWebGPUBenchmarks();
-        }
+const GPU_RUNNER_CONFIGS = ['webgl_compute', 'webgpu_compute', 'webgpu_dispatch'];
 
-        return results.map(r => ({
-          name: r.name,
-          opsPerSec: Math.round(r.opsPerSec || 0),
-          stats: { mean: r.timeMs || 0, deviation: 0, margin: 0 }
-        }));
-      }
+// Run a GPU config through window.GPUBenchmarkRunner. Throws with a user-facing
+// message when nothing was really measured (the runner reports unsupported
+// browsers as `{ error, opsPerSec: 0 }` rows or an empty list).
+async function runGpuConfig(configId) {
+  if (!window.GPUBenchmarkRunner) throw new Error(REASONS.gpuRunnerMissing);
+  const runner = new window.GPUBenchmarkRunner();
+  let results;
+  if (configId === 'webgl_compute') results = await runner.runWebGLBenchmarks();
+  else if (configId === 'webgpu_dispatch') results = await runner.runWebGPUDispatchOverhead();
+  else results = await runner.runWebGPUBenchmarks();
+
+  const measured = results.filter(r => !r.error && r.opsPerSec > 0);
+  if (measured.length === 0) {
+    const err = results.find(r => r.error);
+    throw new Error(err ? `GPU benchmark reported: ${err.error}.` : 'GPU benchmark returned no results (script not loaded or API unavailable).');
+  }
+  const dropped = results.length - measured.length;
+  if (dropped > 0) console.warn(`${configId}: ${dropped} GPU test(s) failed and were omitted`);
+
+  return measured.map(r => ({
+    name: r.name,
+    opsPerSec: Math.round(r.opsPerSec || 0),
+    stats: { mean: r.timeMs || 0, deviation: 0, margin: 0 },
+    executionMode: 'real'
+  }));
+}
+
+// Try to produce measured results. Never throws:
+//   { tests }   – real (or real/derived mix) results, already tagged
+//   { reason }  – why the real path was not taken; caller simulates
+async function attemptRealRun(configId) {
+  // GPU configs: real browser APIs through the GPU runner
+  if (GPU_RUNNER_CONFIGS.includes(configId)) {
+    try {
+      return { tests: await runGpuConfig(configId) };
     } catch (e) {
-      console.error(`${configId} failed:`, e);
+      console.warn(`${configId} fell back to simulation:`, e);
+      return { reason: e.message };
     }
   }
 
-  // 1b. REAL WASM DISPATCH OVERHEAD WITH SIMULATED FALLBACK
-  // Mode A: load the real Emscripten C++/Dawn module from public/wasm and time
-  // its exported runGenerativeShaderOverhead() function. Mode B: keep the
-  // simulated educational rack when the artifact is not built or WebGPU fails.
+  // Real C++/Dawn module from public/wasm, timing runGenerativeShaderOverhead()
   if (configId === 'webgpu_dispatch_wasm') {
     try {
-      return await runWebGPUWasmDispatch();
-    } catch (error) {
-      console.warn('Real WebGPU WASM dispatch benchmark failed, falling back to simulation:', error);
-      return simulateWebGPUWasmDispatch();
+      const tests = await runWebGPUWasmDispatch();
+      if (tests) return { tests };
+      return { reason: 'WebGPU WASM module (public/wasm/webgpu_bench.js) was not found or failed to initialise a WebGPU device.' };
+    } catch (e) {
+      console.warn('Real WebGPU WASM dispatch benchmark failed, falling back to simulation:', e);
+      return { reason: describeFailure(e) };
     }
   }
 
-  // 2. REAL WASM BENCHMARK
+  // WASM configs: load the built artifact and time it
   if (wasmConfigs.includes(configId)) {
     try {
       const wasmModule = await loadWasmModule(configId);
-      const results = await runWasmBenchmark(wasmModule, configId);
-      return results;
-    } catch (error) {
-      console.warn(`WASM failed for ${configId}, falling back to simulation:`, error);
+      return { tests: await runWasmBenchmark(wasmModule, configId) };
+    } catch (e) {
+      console.warn(`WASM failed for ${configId}, falling back to simulation:`, e);
+      return { reason: describeFailure(e) };
     }
   }
 
-  // 4. FALLBACK SIMULATION
-  return new Promise((resolve) => {
-    const m = multipliers[configId] ?? 1.0;
+  return { reason: REASONS.byDesign };
+}
 
+// Registry-multiplier simulation. Results are always stamped 'simulated'.
+const simulateConfig = (configId, reason) => new Promise((resolve) => {
+  const m = multipliers[configId] ?? 1.0;
 
-    setTimeout(() => {
-        let results = [];
+  setTimeout(() => {
+    let results = [];
 
-        // Standard Tests
-        results.push(generateResult(120000 * m, 20000, 'Fibonacci (Base)'));
-        results.push(generateResult(85000 * m, 10000, 'Prime Check'));
+    // Standard Tests
+    results.push(generateResult(120000 * m, 20000, 'Fibonacci (Base)'));
+    results.push(generateResult(85000 * m, 10000, 'Prime Check'));
 
-        // If this is the "AssemblyScript Suite" rack, add the Optimizer bars here
-        if (configId === 'wasm_as') {
-            results.push(generateResult(120000 * m * 1.3, 20000, 'Fibonacci (wasm-opt)'));
-            results.push(generateResult(120000 * m * 2.5, 20000, 'Fibonacci (WasmEdge AOT)'));
-        }
+    // If this is the "AssemblyScript Suite" rack, add the Optimizer bars here
+    if (configId === 'wasm_as') {
+      results.push(generateResult(120000 * m * 1.3, 20000, 'Fibonacci (wasm-opt)'));
+      results.push(generateResult(120000 * m * 2.5, 20000, 'Fibonacci (WasmEdge AOT)'));
+    }
 
-        // WebGPU specific simulation if Real fails
-        if (configId === 'webgpu_compute') {
-             results = [
-                 generateResult(500000, 10000, 'Matrix Mult (Naive Global)'),
-                 generateResult(2500000, 50000, 'Matrix Mult (Tiled Shared)'), // Much faster
-                 generateResult(150000, 10000, 'Physics Sim')
-             ];
-        }
+    if (configId === 'webgpu_compute') {
+      results = [
+        generateResult(500000, 10000, 'Matrix Mult (Naive Global)'),
+        generateResult(2500000, 50000, 'Matrix Mult (Tiled Shared)'), // Much faster
+        generateResult(150000, 10000, 'Physics Sim')
+      ];
+    }
 
-        if (configId === 'webgpu_dispatch') {
-             results = [
-                 generateResult(200000, 20000, 'Dispatch Overhead (FPS)'),
-                 generateResult(240000, 24000, 'Command Encoding Ops/Sec')
-             ];
-        }
+    if (configId === 'webgpu_dispatch') {
+      results = [
+        generateResult(200000, 20000, 'Dispatch Overhead (FPS)'),
+        generateResult(240000, 24000, 'Command Encoding Ops/Sec')
+      ];
+    }
 
-        if (configId === 'webgpu_dispatch_wasm') {
-             results = [
-                 generateResult(45000, 5000, 'Dispatch Overhead (WASM FPS)'),
-                 generateResult(54000, 6000, 'Command Encoding Ops/Sec (WASM)')
-             ];
-        }
+    if (configId === 'webgpu_dispatch_wasm') {
+      results = [
+        generateResult(45000, 5000, 'Dispatch Overhead (WASM FPS)'),
+        generateResult(54000, 6000, 'Command Encoding Ops/Sec (WASM)')
+      ];
+    }
 
-        resolve(results);
-    }, 800 + Math.random() * 500);
-  });
+    resolve(tagResults(results, 'simulated', reason));
+  }, 800 + Math.random() * 500);
+});
+
+// Run one config; the returned tests each carry executionMode (+ fallbackReason).
+const runConfigBenchmark = async (configId) => {
+  const attempt = await attemptRealRun(configId);
+  if (attempt.tests) return attempt.tests;
+  return simulateConfig(configId, attempt.reason);
 };
 
 function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
   const [progress, setProgress] = useState('');
   const [selectedConfigId, setSelectedConfigId] = useState(null);
   const [gpuSupport, setGpuSupport] = useState({ webgl: true, webgpu: false });
+  const probe = useArtifactProbe(configurations);
 
-  // ... (GPU Check Effect and run functions remain similar, ensuring they use mockRunConfig) ...
+  // ... (GPU Check Effect and run functions remain similar, ensuring they use runConfigBenchmark) ...
   // (Truncated for brevity - logic matches original file but uses updated configs)
 
   // Need to include runBenchmarks and runGPUBenchmarks here reusing the existing logic
@@ -379,8 +399,8 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
     for (let i = 0; i < currentResults.length; i++) {
         const config = currentResults[i];
         setProgress(`Running ${config.name}...`);
-        const results = await mockRunConfig(config.id);
-        currentResults[i] = { ...config, tests: results };
+        const results = await runConfigBenchmark(config.id);
+        currentResults[i] = { ...config, ...summarizeExecution(results), tests: results };
         update([...currentResults].sort((a,b) => calculateScore(b) - calculateScore(a)));
     }
     setIsRunning(false);
@@ -398,8 +418,8 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
       for(let i=0; i<currentResults.length; i++) {
           const config = currentResults[i];
           setProgress(`Running ${config.name}...`);
-          const results = await mockRunConfig(config.id);
-          currentResults[i] = { ...config, tests: results };
+          const results = await runConfigBenchmark(config.id);
+          currentResults[i] = { ...config, ...summarizeExecution(results), tests: results };
           update(currentResults);
       }
       setIsRunning(false);
@@ -459,13 +479,22 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
           <h3>The Racks</h3>
           <p style={{fontSize: '0.9rem', opacity: 0.8}}>Comparing Architectures. (Optimizers shown as bars within racks)</p>
           <div className="tech-stack-vertical">
-            {configurations.map(c => (
+            {configurations.map(c => {
+              const pred = probe ? predictExecution(c, probe) : null;
+              return (
               <div key={c.id} className={`tech-badge-row ${selectedConfigId === c.id ? 'selected' : ''}`}
                 style={{borderLeft: `3px solid ${c.color}`}} onClick={() => setSelectedConfigId(c.id)}>
                 <span className="badge-name">{c.name}</span>
                 <span className="badge-desc">{c.desc}</span>
+                <ExecutionModeBadge
+                  predicted
+                  compact
+                  mode={pred ? pred.executionMode : 'unknown'}
+                  reason={pred ? pred.fallbackReason : 'Checking build artifacts…'}
+                />
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       </div>

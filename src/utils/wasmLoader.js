@@ -1,3 +1,18 @@
+import { urlExists } from './artifactProbe';
+
+/**
+ * Loader failure with a machine-readable `code` so the runner can record an
+ * accurate fallbackReason: ARTIFACT_MISSING | NO_ISOLATION | NO_LOADER | LOAD_FAILED.
+ */
+export class LoaderError extends Error {
+  constructor(code, message, extra = {}) {
+    super(message);
+    this.name = 'LoaderError';
+    this.code = code;
+    Object.assign(this, extra);
+  }
+}
+
 export async function loadWasmModule(configId) {
   try {
     let module;
@@ -19,7 +34,8 @@ export async function loadWasmModule(configId) {
           const rustModule = await import(/* webpackIgnore: true */ path);
           module = await rustModule.default();
         } catch (e) {
-          throw new Error(`Rust WASM not built or load failed: ${e.message}`);
+          if (e instanceof LoaderError) throw e;
+          throw new LoaderError('LOAD_FAILED', `Rust WASM load failed: ${e.message}`);
         }
         break;
 
@@ -30,10 +46,10 @@ export async function loadWasmModule(configId) {
           const script = document.createElement('script');
           script.src = process.env.PUBLIC_URL + '/benchmarks/cheerp/cheerp_benchmark.js';
           script.onload = resolve;
-          script.onerror = reject;
+          script.onerror = () => reject(new LoaderError('LOAD_FAILED', `Failed to load script ${script.src}`));
           document.head.appendChild(script);
         });
-        if (!window.CheerpModule) throw new Error('Cheerp WASM not built');
+        if (!window.CheerpModule) throw new LoaderError('LOAD_FAILED', 'Cheerp script loaded but defined no CheerpModule');
         module = window.CheerpModule;
         break;
 
@@ -51,7 +67,7 @@ export async function loadWasmModule(configId) {
       case 'wasm_max':
       case 'wasm_threads':
         if (!window.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
-          throw new Error('Threaded WASM requires cross-origin isolation and SharedArrayBuffer');
+          throw new LoaderError('NO_ISOLATION', 'Threaded WASM requires cross-origin isolation and SharedArrayBuffer');
         }
         // Fall through to the shared Emscripten loader.
       case 'wasm_simd':
@@ -65,7 +81,7 @@ export async function loadWasmModule(configId) {
             const script = document.createElement('script');
             script.src = swarmPath;
             script.onload = resolve;
-            script.onerror = reject;
+            script.onerror = () => reject(new LoaderError('LOAD_FAILED', `Failed to load script ${script.src}`));
             document.head.appendChild(script);
           });
         }
@@ -73,13 +89,17 @@ export async function loadWasmModule(configId) {
         // Wait briefly for Module to initialize if it was just loaded or previously loaded
         if (!window.Module) {
              // Retry briefly or throw (Emscripten usually inits synchronously after script load unless -s MODULARIZE=1)
-             throw new Error('Threaded WASM Module not loaded');
+             throw new LoaderError('LOAD_FAILED', 'Threaded WASM script loaded but defined no Module');
         }
+        // The Emscripten runtime instantiates the .wasm asynchronously: embind exports
+        // (init_boids, update_boids, ...) only exist once it has run. Returning earlier
+        // hands the benchmark a module with no functions to time.
+        await waitForRuntime(window.Module);
         module = window.Module;
         break;
 
       default:
-        throw new Error(`No loader for ${configId}`);
+        throw new LoaderError('NO_LOADER', `No loader for ${configId}`);
     }
     return module;
   } catch (error) {
@@ -88,22 +108,20 @@ export async function loadWasmModule(configId) {
   }
 }
 
-// Helper to pre-check if file exists (avoids SyntaxError < caused by 404 returning HTML)
-async function checkFileExists(url) {
-  try {
-    const response = await fetch(url, { method: 'HEAD' });
-    if (!response.ok) {
-        // Fallback to GET if HEAD fails (some servers deny HEAD)
-        const getResponse = await fetch(url, { method: 'GET', range: 'bytes=0-0' });
-        if (!getResponse.ok) throw new Error(`File not found: ${url}`);
-        // Check content type to ensure it's not HTML (404 page)
-        const type = getResponse.headers.get('content-type');
-        if (type && type.includes('text/html')) throw new Error(`File is HTML (likely 404): ${url}`);
-    } else {
-         const type = response.headers.get('content-type');
-         if (type && type.includes('text/html')) throw new Error(`File is HTML (likely 404): ${url}`);
+async function waitForRuntime(module, timeoutMs = 10000) {
+  const start = Date.now();
+  while (!module.calledRun) {
+    if (Date.now() - start > timeoutMs) {
+      throw new LoaderError('LOAD_FAILED', `Emscripten runtime did not finish initialising within ${timeoutMs} ms`);
     }
-  } catch (e) {
-    throw new Error(`Failed to locate WASM script ${url}: ${e.message}`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
+}
+
+// Pre-check that a build artifact is really served (a 404 on a dev server returns
+// index.html with status 200, which would otherwise surface as a SyntaxError on '<').
+async function checkFileExists(url) {
+  if (!(await urlExists(url))) {
+    throw new LoaderError('ARTIFACT_MISSING', `Artifact not found: ${url}`, { url });
   }
 }

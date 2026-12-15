@@ -17,6 +17,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run config:check
+      - name: Status doc is in sync with registry + artifacts
+        run: npm run status:check
       - run: npm test
       - run: npm run build
         env:

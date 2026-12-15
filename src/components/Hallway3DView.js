@@ -1,5 +1,7 @@
 import React from 'react';
 import './Hallway3DView.css';
+import ExecutionModeBadge from './ExecutionModeBadge';
+import { getExecutionMode, getFallbackReason } from '../utils/executionMode';
 
 const getUnitImage = (id) => {
   if (id.includes('webgl') || id.includes('webgpu')) return process.env.PUBLIC_URL + '/design/rack_unit_gpu.png';
@@ -77,6 +79,9 @@ const Hallway3DView = ({ configs, onSelectUnit, activeProfile }) => {
                     <div className="unit-status-light"></div>
                     <div className="rack-label-overlay">
                       <span className="label-id">{config.id.toUpperCase()}</span>
+                      {score > 0 && (
+                        <ExecutionModeBadge compact mode={getExecutionMode(config)} reason={getFallbackReason(config)} />
+                      )}
                       <span className="label-score">{score > 0 ? `${Math.round(score).toLocaleString()} OPS` : 'OFFLINE'}</span>
                     </div>
                   </div>
