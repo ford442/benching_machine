@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
+cd "$(dirname "$0")"
+REPO_ROOT="$(cd ../../.. && pwd)"
 
-OUT=public/benchmarks/physics
+OUT="$REPO_ROOT/public/benchmarks/physics"
 mkdir -p "$OUT"
 PHYSICS_SRC=assembly/index.ts
 PHYSICS_WASM="$OUT/candy_physics.wasm"

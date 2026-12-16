@@ -238,6 +238,21 @@ Use **Save Results** / **Compare to Saved** buttons in BenchmarkRunner to track 
 
 ---
 
+## Asset Pipeline & Artifacts
+
+| Command | Purpose |
+|---------|---------|
+| `npm run copy:assets` | Copies `design/rack_unit_*.png` → `public/design/` (auto-run by `npm run web` / `npm run build`) |
+| `npm run build:all-wasm` | physics, omp, rust, cheerp, webgpu builds, then `copy:assets`. Missing toolchains skip with a message |
+| `npm run verify:artifacts` | Fails if any registry `artifacts[]` file or rack image is missing on disk. Run after `build:all-wasm` |
+| `npm run check:artifacts` | Git-tracked artifacts vs status labels (CI, warn-only) |
+
+Output locations (all consumed by the loaders): physics → `public/benchmarks/physics/`, rust → `public/benchmarks/rust/`, cheerp → `public/benchmarks/cheerp/`, swarm/webgpu → `public/wasm/`.
+
+Committed vs built: small WASM artifacts (`public/benchmarks/physics/`, `public/wasm/swarm.*`) are committed. Large rack images (7–8 MB each) are *not* committed in `public/design/`; they are copied from `design/`. Rust, Cheerp and WebGPU artifacts are built locally or in CI and not committed.
+
+---
+
 ## Real vs Simulated Benchmarks
 
 `BENCHMARKS_STATUS.md` is the single authoritative status document. Every result the web UI produces carries

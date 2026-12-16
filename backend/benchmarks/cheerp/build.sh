@@ -9,5 +9,6 @@ then
     exit 0
 fi
 
+mkdir -p ../../../public/benchmarks/cheerp
 cheerp-wasm -o ../../../public/benchmarks/cheerp/cheerp_benchmark.js cheerp_benchmark.cpp
 echo "Cheerp WASM built to public/benchmarks/cheerp"
