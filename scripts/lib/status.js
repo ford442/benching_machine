@@ -45,8 +45,14 @@ function evaluate(cfg) {
   if (registryStatus === 'simulated') effective = 'Simulated';
   else if (missing.length) effective = 'Simulated (artifact not in repo)';
   else effective = registryStatus === 'real' ? 'Real' : 'Experimental';
+  // CLI / bench server: needs a nodeTarget and its artifacts, but no browser API.
+  const nodeReal = !!cfg.nodeTarget && missing.length === 0;
+  let node = 'Simulated';
+  if (nodeReal) node = 'Real';
+  else if (cfg.nodeTarget) node = 'Simulated (artifact not in repo)';
   return {
     id: cfg.id,
+    node,
     name: cfg.name,
     desc: cfg.desc,
     family: cfg.compilation && cfg.compilation.family,

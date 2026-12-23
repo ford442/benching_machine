@@ -77,7 +77,7 @@ npm run build:all-wasm
 npm test
 ```
 
-Note: Currently no test suite exists (placeholder only).
+Tests: `npm test` (frontend) and `npm run test:backend` (CLI, API, WASM).
 
 ## High-Level Architecture
 
@@ -87,7 +87,8 @@ Note: Currently no test suite exists (placeholder only).
 - `cli.js` — CLI entry point using Commander.js
 - `server.js` — Express API (optional, port 4000)
 - `benchmarks/` — Modular benchmark implementations
-  - `configs.js` — Master configuration registry + mock runner
+  - `configs.js` — Runs configs by ID (real in Node where possible, else simulated)
+  - `workloads/` — Shared workload implementations for Node
   - `cpu.js` — CPU benchmarks (Fibonacci, Prime Check, Matrix Multiply)
   - `memory.js` — Memory benchmarks (Array ops, Object creation, Strings)
   - `compilation.js` — Compilation benchmarks using Benchmark.js

@@ -20,10 +20,13 @@ jobs:
       - name: Status doc is in sync with registry + artifacts
         run: npm run status:check
       - run: npm test
+      - run: npm run test:backend
       - run: npm run build
         env:
           CI: false
       - name: CLI smoke test
         run: node backend/cli.js run --cpu
+      - name: CLI config-ID smoke test
+        run: node backend/cli.js run --config js_inline,wasm_as,wasm_simd
       - name: Artifact vs status report
         run: node scripts/check-artifacts.js --warn

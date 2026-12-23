@@ -12,7 +12,7 @@
 // have no mode and are shown as 'unknown' ("Unverified") — never assumed real.
 
 export const MODE_META = {
-  real:      { icon: '✓', label: 'Real',       blurb: 'Measured by running the real artifact or API in this browser.' },
+  real:      { icon: '✓', label: 'Real',       blurb: 'Measured by running the real code, artifact or API.' },
   simulated: { icon: '~', label: 'Simulated',  blurb: 'Generated from multipliers or fixed constants — not measured.' },
   partial:   { icon: '⚠', label: 'Partial',    blurb: 'Some tests were measured, others were derived or simulated.' },
   unknown:   { icon: '?', label: 'Unverified', blurb: 'Saved without execution-mode metadata, so it cannot be confirmed as measured.' },
@@ -25,9 +25,8 @@ export const REASONS = {
   byDesign: 'No real build/runtime for this config yet: ops/sec = baseline workload × registry multiplier.',
   noLoader: 'No loader exists for this config in the browser runner, so results come from the registry multiplier.',
   derived: 'Derived from the measured base result with a fixed gain factor, not measured.',
-  noEntryPoints: 'The loaded WASM module exports no recognised benchmark function, so a fixed placeholder score was used.',
+  noEntryPoints: 'The loaded WASM module exports no recognised benchmark function, so results were simulated.',
   gpuRunnerMissing: 'GPU benchmark runner script is not loaded, so results were simulated.',
-  cliMock: 'CLI mock runner: results are generated from registry multipliers (no WASM/GPU execution in Node).',
 };
 
 export function artifactMissingReason(missing) {

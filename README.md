@@ -43,6 +43,10 @@ node backend/cli.js run --memory       # Memory benchmarks only
 node backend/cli.js run --compilation  # Compilation benchmarks only
 node backend/cli.js run --gpu          # GPU benchmarks (CPU implementations)
 
+# Run web UI racks by config ID (same workloads and test names)
+node backend/cli.js run --config wasm_as,js_inline
+node backend/cli.js run --config wasm_as,js_inline --output results.json
+
 # Save results to file
 node backend/cli.js run --output results.json
 
@@ -62,9 +66,9 @@ Then open your browser to `http://localhost:3000` to see the interactive hallway
 ## 📊 Benchmark Categories
 
 ### CPU Benchmarks
-- **Fibonacci(20)**: Recursive calculation testing CPU-intensive operations
+- **Fibonacci (Base)**: Recursive fibonacci(20) calculation testing CPU-intensive operations
 - **Prime Check**: Tests 10,000 numbers for primality
-- **Matrix Multiply**: 10x10 matrix multiplication
+- **Matrix Multiply (64x64)**: float64 matrix multiplication
 
 ### Memory Benchmarks
 - **Array Operations**: 10k element array manipulation
@@ -236,7 +240,7 @@ Benchmark results include:
   "benchmarks": {
     "cpu": [
       {
-        "name": "Fibonacci(20)",
+        "name": "Fibonacci (Base)",
         "opsPerSec": 125000,
         "stats": {
           "mean": 0.000008,
@@ -249,9 +253,11 @@ Benchmark results include:
 }
 ```
 
+With `--config`, the output has the web UI's shape instead: `{ timestamp, configurations: [{ id, executionMode, tests, ... }] }`.
+
 ## Bench API (server)
 
-This repository includes a small bench API you can run locally to execute configuration-based benchmarks and return results as JSON. The server is intentionally simple and returns mocked-but-consistent benchmark outputs for each configuration. Use it to wire the frontend to a centralized runner before implementing real platform binaries.
+This repository includes a small bench API you can run locally to execute configuration-based benchmarks and return results as JSON. Configurations Node can execute are measured for real, each in its own process; the rest (GPU, missing artifacts) are simulated and tagged with `executionMode` and `fallbackReason`. See `BENCHMARKS_STATUS.md` for which is which. Requests are queued so that runs do not distort each other.
 
 - Start the server:
 
@@ -260,8 +266,8 @@ npm run serve
 ```
 
 - Endpoints:
-  - GET /api/configurations — returns available configurations
-  - POST /api/run — JSON body { configs: ["id1","id2"] } — runs configurations sequentially and returns results
+  - GET /api/configurations — returns available configurations and workloads
+  - POST /api/run — JSON body { configs: ["id1","id2"] } — runs configurations sequentially and returns results (400 for unknown IDs)
 
 To have the front-end call the server when running locally, set environment variables (create a .env):
 
@@ -270,7 +276,7 @@ REACT_APP_USE_BACKEND=true
 REACT_APP_BENCH_API=http://localhost:4000
 ```
 
-This will make `BenchmarkRunner` POST to the bench API instead of using in-browser mocks.
+This makes `BenchmarkRunner` POST to the bench API for every configuration Node can run. GPU and simulated configurations stay in the browser, and a failed API call falls back to the browser.
 
 ## 🤝 Contributing
 

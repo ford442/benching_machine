@@ -27,7 +27,8 @@ benching_machine/
 │   ├── cli.js                  # CLI entry point (Commander.js)
 │   ├── server.js               # Optional Express API (port 4000)
 │   └── benchmarks/
-│       ├── configs.js          # Mock runner logic; imports generated config data
+│       ├── configs.js          # Runs configs by ID: real in Node where possible, else simulated
+│       ├── workloads/          # runInNode() per workload, target loaders, child-process worker
 │       ├── configs.generated.js # GENERATED — do not hand-edit
 │       ├── compilation.js      # CLI compilation benchmarks (Benchmark.js)
 │       ├── cpu.js              # CPU benchmarks (Fibonacci, Prime, Matrix)
@@ -52,6 +53,8 @@ benching_machine/
 │   │   ├── ExecutionModeBadge.js      # ✓ Real / ~ Simulated / ⚠ Partial badge (+ fallback tooltip)
 │   │   └── SimulationBanner.js        # Banner when >50% of the suite is simulated
 │   └── utils/
+│       ├── workloads.js        # Browser runner + simulator for the shared workload registry
+│       ├── benchApi.js         # Optional bench server client (REACT_APP_USE_BACKEND=true)
 │       ├── wasmLoader.js       # Dynamic WASM module loader (throws typed LoaderError)
 │       ├── artifactProbe.js    # Startup HEAD-check of registry artifacts + browser capability probe
 │       ├── executionMode.js    # executionMode / fallbackReason helpers (tagging, summaries, stats)
@@ -84,6 +87,13 @@ npm run bench -- --memory
 npm run bench -- --compilation
 npm run bench -- --gpu
 npm run bench -- --output results.json
+
+# Web racks by config ID (takes precedence over the suite flags)
+node backend/cli.js run --config wasm_rust,wasm_as
+
+# Tests
+npm test
+npm run test:backend
 
 # Backend API server (port 4000, optional)
 node backend/server.js
@@ -148,10 +158,13 @@ Benchmark configuration has a **single hand-edited source file**: `shared/benchm
        "postProcess": [],
        "status": "simulated"
      },
-     "multiplier": 1.08
+     "multiplier": 1.08,
+     "workloads": ["fibonacci", "prime_check", "matrix_multiply"]
    }
    ```
-   `status` is one of `'real' | 'simulated' | 'experimental'`. `multiplier` is the simulation factor used by both the CLI mock runner and the frontend fallback simulation.
+   `status` is one of `'real' | 'simulated' | 'experimental'`. `multiplier` is the simulation factor used by both the CLI and the frontend fallback simulation. `workloads` lists ids from the registry's `workloads[]`, which holds every test name and parameter. If Node can run the config, add `nodeTarget` (a loader in `backend/benchmarks/workloads/targets.js`).
+
+   To add a workload, add it to `workloads[]`, then implement it in `backend/benchmarks/workloads/` and `src/utils/workloads.js`.
 
 2. **Regenerate**: run `npm run config:generate`. This regenerates:
    - `backend/benchmarks/configs.generated.js` (CommonJS, imported by `backend/benchmarks/configs.js`)
@@ -265,9 +278,10 @@ Results without the field (old snapshots/baselines) display as "Unverified". Sum
 | wasm_rust | Real only once built | `npm run build:rust`; artifact is not committed, so a stock checkout simulates it |
 | wasm_openmp / wasm_max | Real | Artifact committed; rebuild with `npm run build:omp`. Needs COOP/COEP isolation |
 | wasm_as (physics) | Partial | Base run is real (artifact committed); wasm-opt / AOT bars are derived ×1.3 / ×2.0 |
+| js_inline / js_external / js_bigint | Simulated in web, real in CLI | `run --config` executes the JS kernels in Node |
 | webgl_compute / webgpu_compute | Real (web only) | Requires browser with WebGL2/WebGPU |
 | wasm_cheerp | Simulated | Needs Cheerp toolchain installed |
-| js_* | Simulated (multipliers) | Pure JS, no build step needed |
+| other js_* | Simulated (multipliers) | Toolchain output is not built yet |
 | GPU (CLI) | Simulated | Node has no GPU context |
 
 ---

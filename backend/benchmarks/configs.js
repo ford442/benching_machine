@@ -1,93 +1,110 @@
 // backend/benchmarks/configs.js
 //
-// Config data (configurations, multipliers, machineProfiles) is generated from
-// shared/benchmark-registry.json — see scripts/generate-benchmark-config.js.
-// This file only holds the mock benchmark-running logic.
+// Runs benchmarks by config ID, for `cli.js run --config` and server.js /api/run.
+// Config and workload data is generated from shared/benchmark-registry.json; the
+// workloads themselves live in ./workloads.
+//
+// A config with a `nodeTarget` whose artifacts are on disk is measured for real.
+// Anything else is simulated from registry multipliers and tagged as such, using
+// the same executionMode / fallbackReason fields as the web UI
+// (see src/utils/executionMode.js).
 
+const path = require('path');
+const { fork } = require('child_process');
 const { configurations, multipliers, machineProfiles } = require('./configs.generated');
+const { getWorkload, simulateWorkloads } = require('./workloads');
+const { missingArtifacts } = require('./workloads/targets');
 
-// Every result from this mock runner is simulated: Node has no browser WASM/GPU
-// context, so ops/sec come from registry multipliers. Mirrors the executionMode /
-// fallbackReason fields the web UI records (see src/utils/executionMode.js).
-const CLI_MOCK_REASON = 'CLI mock runner: results are generated from registry multipliers (no WASM/GPU execution in Node).';
+const WORKER = path.join(__dirname, 'workloads', 'worker.js');
+const CONFIG_TIMEOUT_MS = 120000;
 
-const generateResult = (baseScore, variance, name) => ({
-  name,
-  opsPerSec: Math.round(baseScore + Math.random() * variance),
-  stats: { mean: baseScore ? baseScore / 1000000 : 0, deviation: variance / 1000000, margin: 2 },
-  executionMode: 'simulated',
-  fallbackReason: CLI_MOCK_REASON
-});
-
-function getMultiplier(configId) {
-  return multipliers[configId] ?? 1.0;
+/** Why `config` cannot be measured in Node, or null if it can. */
+function nodeBlocker(config) {
+  if (config.workloads.every((id) => !getWorkload(id).node)) {
+    return 'Browser-only: needs WebGL/WebGPU, which Node does not provide.';
+  }
+  if (!config.nodeTarget) {
+    return 'No real build of this config runs in Node yet: ops/sec = baseline workload × registry multiplier.';
+  }
+  const missing = missingArtifacts(config);
+  if (missing.length) {
+    return `Required build artifact not found: ${missing.join(', ')}. Build it (see BENCHMARKS_STATUS.md) to get real results.`;
+  }
+  return null;
 }
 
+function measureInChild(configId) {
+  return new Promise((resolve, reject) => {
+    const child = fork(WORKER, [configId], { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] });
+    let stderr = '';
+    let message = null;
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, CONFIG_TIMEOUT_MS);
+    child.stderr.on('data', (d) => { stderr = (stderr + d).slice(-2000); });
+    child.on('message', (m) => { message = m; });
+    child.on('error', (e) => { clearTimeout(timer); reject(e); });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (message && !message.error) return resolve(message);
+      if (message) return reject(new Error(message.error));
+      if (timedOut) return reject(new Error(`timed out after ${CONFIG_TIMEOUT_MS / 1000} s`));
+      return reject(new Error(`worker exited with code ${code}${stderr ? `: ${stderr.trim()}` : ''}`));
+    });
+  });
+}
+
+// Mirrors summarizeExecution() in src/utils/executionMode.js.
+function summarize(tests) {
+  const simulated = tests.filter((t) => t.executionMode !== 'real');
+  if (simulated.length === 0) return { executionMode: 'real' };
+  const reason = simulated[0].fallbackReason;
+  if (simulated.length === tests.length) return { executionMode: 'simulated', fallbackReason: reason };
+  return {
+    executionMode: 'partial',
+    fallbackReason: `Simulated tests: ${simulated.map((t) => t.name).join(', ')}. ${reason}`,
+  };
+}
+
+const findUnknown = (ids) => ids.filter((id) => !configurations.some((c) => c.id === id));
+
+/** Run one config. Resolves to { ...config, executionMode, fallbackReason?, tests, skipped? }. */
 async function runConfig(configId) {
-  const m = getMultiplier(configId);
-  const supportsWasmThreads = ['wasm_threads','wasm_simd','wasm_max','wasm64','wasmfs'].includes(configId);
-  const supportsOpenMP = ['wasm_openmp', 'wasm_max'].includes(configId);
-  const isGPU = ['webgl_compute', 'webgpu_compute', 'webgpu_dispatch'].includes(configId);
+  const config = configurations.find((c) => c.id === configId);
+  if (!config) throw new Error(`Unknown config id: ${configId}`);
 
-  // Load Score Simulation
-  let loadScore = 150000;
-  if (configId === 'js_closure') loadScore = 190000;
-  if (configId === 'webgl_compute') loadScore = 100000; // Shader compilation
-  if (configId === 'webgpu_compute') loadScore = 80000; // Slow shader compilation
-
-  // Simulate runtime latency
-  await new Promise(r => setTimeout(r, 800 + Math.random() * 800));
-
-  let results = [];
-
-  // 1. Standard Fallback Tests
-  if (!isGPU) {
-      results.push(generateResult(120000 * m, 20000, 'Fibonacci (Base)'));
-      results.push(generateResult(85000 * m, 10000, 'Prime Check'));
-  }
-
-  // 2. Optimized "Bars" for AssemblyScript Suite
-  if (configId === 'wasm_as') {
-      results.push(generateResult(120000 * m * 1.3, 20000, 'Fibonacci (wasm-opt)'));
-      results.push(generateResult(120000 * m * 2.5, 20000, 'Fibonacci (WasmEdge AOT)'));
-  }
-
-  // 3. Matrix Multiplications
-  // GPU excels here; CPU falls back
-  if (isGPU) {
-      if (configId === 'webgpu_compute') {
-          results.push(generateResult(500000, 10000, 'Matrix Mult (Naive Global)'));
-          results.push(generateResult(2500000, 50000, 'Matrix Mult (Tiled Shared)'));
-      } else {
-          // WebGL
-          results.push(generateResult(45000 * 20.0, 5000, 'Matrix Mult (WebGL)'));
+  let reason = nodeBlocker(config);
+  let run = null;
+  if (!reason) {
+    try {
+      run = await measureInChild(configId);
+      if (run.tests.length === 0) {
+        reason = `No workload could be measured (${run.skipped.map((s) => `${s.name}: ${s.reason}`).join(' ')})`;
       }
-  } else {
-      results.push(generateResult(45000 * (m * (supportsWasmThreads ? 1.8 : 0.5)), 8000, 'Matrix Mult (WASM Threads)'));
-      results.push(generateResult(60000 * (supportsOpenMP ? (m * 2.2) : (m * 0.4)), 10000, 'Matrix Mult (OpenMP SIMD)'));
+    } catch (e) {
+      reason = `Real run failed (${e.message}); fell back to simulation.`;
+    }
   }
+  if (reason) run = { tests: simulateWorkloads(config, multipliers[configId], reason), skipped: [] };
 
-  // 4. Physics Simulation (Consistent with Frontend)
-  if (supportsOpenMP || supportsWasmThreads || isGPU) {
-      let physScore = 60000;
-      if (isGPU) physScore = 150000;
-      if (configId === 'wasm_max') physScore = 180000;
-      results.push(generateResult(physScore, 10000, 'Physics Simulation'));
-  }
-
-  results.push(generateResult(loadScore, 10000, 'Startup/Load Efficiency'));
-
-  return results;
+  return {
+    ...config,
+    ...summarize(run.tests),
+    tests: run.tests,
+    ...(run.skipped.length ? { skipped: run.skipped } : {}),
+  };
 }
 
-async function runConfigsSequential(configIds) {
+/** Run configs one after another so they never compete for the CPU. */
+async function runConfigsSequential(configIds, onResult = () => {}) {
+  const unknown = findUnknown(configIds);
+  if (unknown.length) throw new Error(`Unknown config id: ${unknown.join(', ')}`);
   const result = { timestamp: new Date().toISOString(), configurations: [] };
   for (const id of configIds) {
-    const cfg = configurations.find(c => c.id === id) || { id, name: id }; 
-    const tests = await runConfig(id);
-    result.configurations.push({ ...cfg, executionMode: 'simulated', fallbackReason: CLI_MOCK_REASON, tests });
+    const config = await runConfig(id);
+    result.configurations.push(config);
+    onResult(config);
   }
   return result;
 }
 
-module.exports = { configurations, runConfig, runConfigsSequential, machineProfiles };
+module.exports = { configurations, machineProfiles, nodeBlocker, findUnknown, runConfig, runConfigsSequential };

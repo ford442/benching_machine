@@ -25,6 +25,21 @@ function formatResults(category, results) {
 }
 
 /**
+ * Print one config result from runConfig(), marking anything not measured
+ */
+function formatConfigResult(config) {
+  const mode = { real: chalk.green('✓ Real'), partial: chalk.yellow('⚠ Partial'), simulated: chalk.yellow('~ Simulated') };
+  console.log(chalk.cyan(`\n${config.name} (${config.id})`), mode[config.executionMode]);
+  if (config.fallbackReason) console.log(chalk.gray(`  ${config.fallbackReason}`));
+  config.tests.forEach((t) => {
+    const real = t.executionMode === 'real';
+    const detail = real ? `± ${t.stats.margin.toFixed(2)}%` : 'simulated';
+    console.log(`  ${real ? chalk.green('✓') : chalk.yellow('~')} ${t.name.padEnd(44)} ${formatNumber(t.opsPerSec).padStart(12)} ops/sec  ${chalk.gray(detail)}`);
+  });
+  (config.skipped || []).forEach((s) => console.log(chalk.gray(`  - ${s.name}: not run. ${s.reason}`)));
+}
+
+/**
  * Format large numbers with commas
  */
 function formatNumber(num) {
@@ -85,6 +100,7 @@ function compareResults(results1, results2) {
 
 module.exports = {
   formatResults,
+  formatConfigResult,
   formatNumber,
   saveResults,
   loadResults,
