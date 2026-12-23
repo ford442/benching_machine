@@ -13,6 +13,10 @@ export class LoaderError extends Error {
   }
 }
 
+// import() resolves relative URLs against the bundle (static/js/), not the page, so
+// a relative PUBLIC_URL (homepage "./") has to be made absolute first.
+const pageUrl = (path) => new URL(path, document.baseURI).href;
+
 export async function loadWasmModule(configId) {
   try {
     let module;
@@ -23,7 +27,7 @@ export async function loadWasmModule(configId) {
         // Fix: Use dynamic import() instead of script tag to handle 'export' syntax
         const asPath = process.env.PUBLIC_URL + '/benchmarks/physics/candy_physics.js';
         await checkFileExists(asPath);
-        module = await import(/* webpackIgnore: true */ asPath);
+        module = await import(/* webpackIgnore: true */ pageUrl(asPath));
         break;
 
       case 'wasm_rust':
@@ -31,7 +35,7 @@ export async function loadWasmModule(configId) {
         try {
           const path = process.env.PUBLIC_URL + '/benchmarks/rust/rust_benchmark.js';
           await checkFileExists(path);
-          const rustModule = await import(/* webpackIgnore: true */ path);
+          const rustModule = await import(/* webpackIgnore: true */ pageUrl(path));
           module = await rustModule.default();
         } catch (e) {
           if (e instanceof LoaderError) throw e;
@@ -77,6 +81,9 @@ export async function loadWasmModule(configId) {
 
         // Fix: Check if script is ALREADY loaded to prevent "Identifier declared" errors
         if (!document.querySelector(`script[src="${swarmPath}"]`)) {
+          // main() is empty. Skip it: it runs on a pthread, and its exit(0) would later
+          // surface on this thread as an exception, possibly inside a timed call.
+          window.Module = { noInitialRun: true };
           await new Promise((resolve, reject) => {
             const script = document.createElement('script');
             script.src = swarmPath;

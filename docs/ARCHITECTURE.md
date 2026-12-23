@@ -70,7 +70,7 @@ class CPUBenchmark {
 Uses Commander.js to provide:
 - **run** command: Execute benchmarks
 - **list** command: Show available benchmarks
-- Options for selective execution
+- Options for selective execution, including `--config <id>[,<id>]` to run web UI racks by ID
 - Results export functionality
 
 #### 3. Formatter Utilities (`backend/utils/formatter.js`)

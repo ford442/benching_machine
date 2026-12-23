@@ -17,7 +17,13 @@ const configurations = [
       "flags": [],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ],
+    "nodeTarget": "js"
   },
   {
     "id": "js_external",
@@ -33,7 +39,13 @@ const configurations = [
       "flags": [],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ],
+    "nodeTarget": "js"
   },
   {
     "id": "js_wasm_std",
@@ -49,7 +61,12 @@ const configurations = [
       "flags": [],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "js_terser",
@@ -68,7 +85,12 @@ const configurations = [
       ],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "js_closure",
@@ -86,7 +108,12 @@ const configurations = [
       ],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "js_esbuild",
@@ -105,7 +132,12 @@ const configurations = [
       ],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "js_swc",
@@ -123,7 +155,12 @@ const configurations = [
       ],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "js_tsc",
@@ -142,7 +179,12 @@ const configurations = [
       ],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "js_bigint",
@@ -158,7 +200,13 @@ const configurations = [
       "flags": [],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ],
+    "nodeTarget": "js_bigint"
   },
   {
     "id": "wasm_rust",
@@ -177,6 +225,12 @@ const configurations = [
       "postProcess": [],
       "status": "real"
     },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ],
+    "nodeTarget": "rust",
     "artifacts": [
       "public/benchmarks/rust/rust_benchmark.js",
       "public/benchmarks/rust/rust_benchmark_bg.wasm"
@@ -200,6 +254,11 @@ const configurations = [
       "postProcess": [],
       "status": "simulated"
     },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ],
     "artifacts": [
       "public/benchmarks/cheerp/cheerp_benchmark.js"
     ]
@@ -221,7 +280,12 @@ const configurations = [
       ],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "wasm_javy",
@@ -237,7 +301,12 @@ const configurations = [
       "flags": [],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "wasm_as",
@@ -260,6 +329,14 @@ const configurations = [
       ],
       "status": "real"
     },
+    "workloads": [
+      "fibonacci",
+      "fibonacci_wasm_opt",
+      "fibonacci_wasmedge_aot",
+      "prime_check",
+      "matrix_multiply"
+    ],
+    "nodeTarget": "assemblyscript",
     "artifacts": [
       "public/benchmarks/physics/candy_physics.js",
       "public/benchmarks/physics/candy_physics.wasm"
@@ -284,6 +361,13 @@ const configurations = [
       "postProcess": [],
       "status": "real"
     },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply",
+      "physics_sim"
+    ],
+    "nodeTarget": "swarm",
     "artifacts": [
       "public/wasm/swarm.js",
       "public/wasm/swarm.wasm"
@@ -307,6 +391,13 @@ const configurations = [
       "postProcess": [],
       "status": "real"
     },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply",
+      "physics_sim"
+    ],
+    "nodeTarget": "swarm",
     "artifacts": [
       "public/wasm/swarm.js",
       "public/wasm/swarm.wasm"
@@ -334,6 +425,13 @@ const configurations = [
       "postProcess": [],
       "status": "real"
     },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply",
+      "physics_sim"
+    ],
+    "nodeTarget": "swarm",
     "artifacts": [
       "public/wasm/swarm.js",
       "public/wasm/swarm.wasm"
@@ -363,6 +461,13 @@ const configurations = [
       ],
       "status": "real"
     },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply",
+      "physics_sim"
+    ],
+    "nodeTarget": "swarm",
     "artifacts": [
       "public/wasm/swarm.js",
       "public/wasm/swarm.wasm"
@@ -389,7 +494,12 @@ const configurations = [
       ],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "wasmfs",
@@ -409,7 +519,12 @@ const configurations = [
       ],
       "postProcess": [],
       "status": "simulated"
-    }
+    },
+    "workloads": [
+      "fibonacci",
+      "prime_check",
+      "matrix_multiply"
+    ]
   },
   {
     "id": "webgl_compute",
@@ -426,6 +541,11 @@ const configurations = [
       "postProcess": [],
       "status": "real"
     },
+    "workloads": [
+      "webgl_matrix",
+      "webgl_particles",
+      "webgl_image"
+    ],
     "requires": [
       "webgl2"
     ]
@@ -445,6 +565,13 @@ const configurations = [
       "postProcess": [],
       "status": "real"
     },
+    "workloads": [
+      "webgpu_matrix_naive",
+      "webgpu_matrix_tiled",
+      "webgpu_physics",
+      "webgpu_image",
+      "webgpu_ray_marching"
+    ],
     "requires": [
       "webgpu"
     ]
@@ -464,6 +591,10 @@ const configurations = [
       "postProcess": [],
       "status": "real"
     },
+    "workloads": [
+      "webgpu_dispatch",
+      "webgpu_command_encoding"
+    ],
     "requires": [
       "webgpu"
     ]
@@ -486,6 +617,10 @@ const configurations = [
       "postProcess": [],
       "status": "experimental"
     },
+    "workloads": [
+      "webgpu_dispatch_wasm",
+      "webgpu_command_encoding_wasm"
+    ],
     "artifacts": [
       "public/wasm/webgpu_bench.js",
       "public/wasm/webgpu_bench.wasm"
@@ -522,6 +657,236 @@ const multipliers = {
   "webgpu_dispatch": 10,
   "webgpu_dispatch_wasm": 2.5
 };
+
+const workloads = [
+  {
+    "id": "fibonacci",
+    "testName": "Fibonacci (Base)",
+    "desc": "Recursive fibonacci(20); 1 op = one call",
+    "node": true,
+    "browser": "runWasmBenchmark() in src/utils/workloads.js",
+    "params": {
+      "n": 20
+    },
+    "iterations": 1000,
+    "sim": {
+      "base": 120000,
+      "variance": 20000,
+      "scaled": true
+    }
+  },
+  {
+    "id": "fibonacci_wasm_opt",
+    "testName": "Fibonacci (wasm-opt)",
+    "desc": "Assumed wasm-opt gain on the base result; the optimised binary is never timed",
+    "node": true,
+    "browser": "runWasmBenchmark() in src/utils/workloads.js",
+    "derivedFrom": "fibonacci",
+    "factor": 1.3
+  },
+  {
+    "id": "fibonacci_wasmedge_aot",
+    "testName": "Fibonacci (WasmEdge AOT)",
+    "desc": "Assumed WasmEdge AOT gain on the base result; AOT is never executed",
+    "node": true,
+    "browser": "runWasmBenchmark() in src/utils/workloads.js",
+    "derivedFrom": "fibonacci",
+    "factor": 2
+  },
+  {
+    "id": "prime_check",
+    "testName": "Prime Check",
+    "desc": "Trial-division primality of every integer below 10,000; 1 op = one sweep",
+    "node": true,
+    "browser": "runWasmBenchmark() in src/utils/workloads.js",
+    "params": {
+      "limit": 10000
+    },
+    "iterations": 500,
+    "sim": {
+      "base": 85000,
+      "variance": 10000,
+      "scaled": true
+    }
+  },
+  {
+    "id": "matrix_multiply",
+    "testName": "Matrix Multiply (64x64)",
+    "desc": "Allocate, fill and multiply two 64x64 float64 matrices; 1 op = one product",
+    "node": true,
+    "browser": "runWasmBenchmark() in src/utils/workloads.js",
+    "params": {
+      "size": 64
+    },
+    "iterations": 50,
+    "sim": {
+      "base": 45000,
+      "variance": 8000,
+      "scaled": true
+    }
+  },
+  {
+    "id": "physics_sim",
+    "testName": "Physics Sim (Multi-Agent)",
+    "desc": "One 16 ms step of 1,000 boids; 1 op = one step",
+    "node": true,
+    "browser": "runWasmBenchmark() in src/utils/workloads.js",
+    "params": {
+      "count": 1000,
+      "dt": 0.016
+    },
+    "iterations": 2000,
+    "sim": {
+      "base": 60000,
+      "variance": 10000,
+      "scaled": true
+    }
+  },
+  {
+    "id": "webgl_matrix",
+    "testName": "Matrix Multiply WebGL (256x256)",
+    "desc": "Fragment-shader matrix multiply",
+    "node": false,
+    "browser": "public/webgl-benchmarks.js",
+    "sim": {
+      "base": 900000,
+      "variance": 5000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgl_particles",
+    "testName": "Particle Simulation WebGL (10000 particles)",
+    "desc": "Fragment-shader particle update",
+    "node": false,
+    "browser": "public/webgl-benchmarks.js",
+    "sim": {
+      "base": 150000,
+      "variance": 10000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgl_image",
+    "testName": "Image Processing WebGL (512x512)",
+    "desc": "Fragment-shader 3x3 convolution",
+    "node": false,
+    "browser": "public/webgl-benchmarks.js",
+    "sim": {
+      "base": 150000,
+      "variance": 10000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgpu_matrix_naive",
+    "testName": "Matrix Mult (Naive Global)",
+    "desc": "512x512 compute-shader multiply, global memory",
+    "node": false,
+    "browser": "public/webgpu-benchmarks.js",
+    "sim": {
+      "base": 500000,
+      "variance": 10000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgpu_matrix_tiled",
+    "testName": "Matrix Mult (Tiled Shared)",
+    "desc": "512x512 compute-shader multiply, workgroup tiles",
+    "node": false,
+    "browser": "public/webgpu-benchmarks.js",
+    "sim": {
+      "base": 2500000,
+      "variance": 50000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgpu_physics",
+    "testName": "Physics Simulation",
+    "desc": "Compute-shader particles, 10,000 x 10 steps",
+    "node": false,
+    "browser": "public/webgpu-benchmarks.js",
+    "sim": {
+      "base": 150000,
+      "variance": 10000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgpu_image",
+    "testName": "Image Processing",
+    "desc": "512x512 compute-shader convolution",
+    "node": false,
+    "browser": "public/webgpu-benchmarks.js",
+    "sim": {
+      "base": 150000,
+      "variance": 10000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgpu_ray_marching",
+    "testName": "Ray Marching",
+    "desc": "256x256 compute-shader ray marching",
+    "node": false,
+    "browser": "public/webgpu-benchmarks.js",
+    "sim": {
+      "base": 150000,
+      "variance": 10000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgpu_dispatch",
+    "testName": "Dispatch Overhead (FPS)",
+    "desc": "Many small dispatches encoded from JS",
+    "node": false,
+    "browser": "public/gpu-benchmark-runner.js",
+    "sim": {
+      "base": 200000,
+      "variance": 20000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgpu_command_encoding",
+    "testName": "Command Encoding Ops/Sec",
+    "desc": "Encoding throughput derived from the dispatch run",
+    "node": false,
+    "browser": "public/gpu-benchmark-runner.js",
+    "sim": {
+      "base": 240000,
+      "variance": 24000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgpu_dispatch_wasm",
+    "testName": "Dispatch Overhead (WASM FPS)",
+    "desc": "Many small dispatches encoded from C++",
+    "node": false,
+    "browser": "src/utils/webgpuWasmBenchLoader.js",
+    "sim": {
+      "base": 45000,
+      "variance": 5000,
+      "scaled": false
+    }
+  },
+  {
+    "id": "webgpu_command_encoding_wasm",
+    "testName": "Command Encoding Ops/Sec (WASM)",
+    "desc": "Encoding throughput derived from the dispatch run",
+    "node": false,
+    "browser": "src/utils/webgpuWasmBenchLoader.js",
+    "sim": {
+      "base": 54000,
+      "variance": 6000,
+      "scaled": false
+    }
+  }
+];
 
 const wasmLoaderConfigs = [
   "wasm_rust",
@@ -612,4 +977,4 @@ const machineProfiles = {
   }
 };
 
-module.exports = { configurations, multipliers, wasmLoaderConfigs, machineProfiles };
+module.exports = { configurations, multipliers, workloads, wasmLoaderConfigs, machineProfiles };

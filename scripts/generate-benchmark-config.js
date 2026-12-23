@@ -33,7 +33,7 @@ function buildMultipliers(configurations) {
 }
 
 function renderBackend(registry) {
-  const { configurations, machineProfiles, wasmLoaderConfigs } = registry;
+  const { configurations, machineProfiles, wasmLoaderConfigs, workloads } = registry;
   const multipliers = buildMultipliers(configurations);
   const configsNoMultiplier = configurations.map(({ multiplier, ...rest }) => rest);
 
@@ -42,16 +42,18 @@ const configurations = ${JSON.stringify(configsNoMultiplier, null, 2)};
 
 const multipliers = ${JSON.stringify(multipliers, null, 2)};
 
+const workloads = ${JSON.stringify(workloads, null, 2)};
+
 const wasmLoaderConfigs = ${JSON.stringify(wasmLoaderConfigs, null, 2)};
 
 const machineProfiles = ${JSON.stringify(machineProfiles, null, 2)};
 
-module.exports = { configurations, multipliers, wasmLoaderConfigs, machineProfiles };
+module.exports = { configurations, multipliers, workloads, wasmLoaderConfigs, machineProfiles };
 `;
 }
 
 function renderFrontend(registry) {
-  const { configurations, machineProfiles, wasmLoaderConfigs } = registry;
+  const { configurations, machineProfiles, wasmLoaderConfigs, workloads } = registry;
   const multipliers = buildMultipliers(configurations);
   const configsNoMultiplier = configurations.map(({ multiplier, ...rest }) => rest);
 
@@ -59,6 +61,8 @@ function renderFrontend(registry) {
 export const configurations = ${JSON.stringify(configsNoMultiplier, null, 2)};
 
 export const multipliers = ${JSON.stringify(multipliers, null, 2)};
+
+export const workloads = ${JSON.stringify(workloads, null, 2)};
 
 export const wasmLoaderConfigs = ${JSON.stringify(wasmLoaderConfigs, null, 2)};
 

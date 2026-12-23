@@ -2,8 +2,10 @@ import React, { useState, useEffect } from 'react';
 import './BenchmarkRunner.css';
 import { loadWasmModule } from '../utils/wasmLoader';
 import { loadWebGPUWasmBench } from '../utils/webgpuWasmBenchLoader';
-import { configurations, multipliers, wasmLoaderConfigs } from '../generated/benchmarkRegistry';
-import { REASONS, describeFailure, tagResults, summarizeExecution } from '../utils/executionMode';
+import { runWasmBenchmark, simulateTests } from '../utils/workloads';
+import { shouldUseBackend, runOnBackend } from '../utils/benchApi';
+import { configurations, wasmLoaderConfigs } from '../generated/benchmarkRegistry';
+import { REASONS, describeFailure, summarizeExecution } from '../utils/executionMode';
 import { predictExecution } from '../utils/artifactProbe';
 import { useArtifactProbe } from '../hooks/useArtifactProbe';
 import ExecutionModeBadge from './ExecutionModeBadge';
@@ -12,12 +14,6 @@ const calculateScore = (config) => {
   if (!config.tests || config.tests.length === 0) return 0;
   return config.tests.reduce((acc, test) => acc + test.opsPerSec, 0);
 };
-
-const generateResult = (baseScore, variance, name) => ({
-  name,
-  opsPerSec: baseScore + Math.random() * variance,
-  stats: { mean: 0.00001, deviation: 0.000001, margin: 2.0 }
-});
 
 // WASM-supported configs (attempt real WASM load before falling back to simulation)
 const wasmConfigs = wasmLoaderConfigs;
@@ -49,204 +45,6 @@ async function runWebGPUWasmDispatch() {
       executionMode: 'real'
     }
   ];
-}
-
-/**
- * Executes a WASM benchmark with warm-up runs and multi-run averaging for stable,
- * reproducible baseline measurements.
- *
- * <p>Measurement strategy:</p>
- * <ol>
- *   <li><b>Warm-up runs</b> ({@code warmUpRuns}): Execute the benchmark workload
- *       without recording timing. This primes CPU caches, JIT compilation, and
- *       browser throttling heuristics.</li>
- *   <li><b>Timed runs</b> ({@code runs}): Execute the workload N times, recording
- *       ops/sec for each independent run.</li>
- *   <li><b>Averaging</b>: Compute the arithmetic mean of per-run ops/sec values:
- *       <pre>μ = (1/n) × Σ xi</pre>
- *       where {@code n = runs} and {@code xi = ops/sec of run i}.</li>
- * </ol>
- *
- * The function remains backward-compatible: it still returns an Array of result
- * objects, each containing the legacy {@code name}, {@code opsPerSec}, and
- * {@code stats} fields. In addition, every result is enriched with
- * {@code avgOpsPerSec}, {@code avgTimeMs}, {@code rawSamples}, {@code runs},
- * {@code iterationsPerRun}, and {@code timestamp}.
- *
- * @param {Object} wasmModule      - The loaded WASM module exposing exported functions.
- * @param {string} configId        - Configuration identifier (e.g. 'wasm_rust').
- * @param {Object} [options={}]    - Benchmark tuning options.
- * @param {number} [options.iterations] - Iterations per run. Falls back to test-specific
- *                                        defaults (10 000 for Fibonacci, 500 for Physics)
- *                                        when omitted.
- * @param {number} [options.runs=5]     - Number of timed runs to average.
- * @param {number} [options.warmUpRuns=2] - Number of untimed warm-up runs.
- * @returns {Promise<Array<Object>>} Array of benchmark result objects.
- */
-async function runWasmBenchmark(wasmModule, configId, options = {}) {
-  const { runs = 5, warmUpRuns = 2 } = options;
-  const timestamp = new Date().toISOString();
-  let results = [];
-
-  // --- 1. Fibonacci (Standard) ---
-  if (wasmModule.fibonacci) {
-    const iterationsPerRun = options.iterations ?? 10000;
-
-    // Warm-up: prime caches & JIT
-    for (let w = 0; w < warmUpRuns; w++) {
-      for (let i = 0; i < iterationsPerRun; i++) {
-        wasmModule.fibonacci(35);
-      }
-    }
-
-    // Timed runs
-    const rawSamples = [];
-    for (let r = 0; r < runs; r++) {
-      const startTime = performance.now();
-      for (let i = 0; i < iterationsPerRun; i++) {
-        wasmModule.fibonacci(35);
-      }
-      const elapsedMs = performance.now() - startTime;
-      rawSamples.push(iterationsPerRun / (elapsedMs / 1000));
-    }
-
-    const avgOpsPerSec = rawSamples.reduce((a, b) => a + b, 0) / runs;
-    const runTimesMs = rawSamples.map(ops => (iterationsPerRun / ops) * 1000);
-    const avgTimeMs = runTimesMs.reduce((a, b) => a + b, 0) / runs;
-
-    const baseResult = {
-      name: 'Fibonacci (Base)',
-      opsPerSec: avgOpsPerSec,                     // backward compat
-      stats: { mean: avgTimeMs, deviation: 0, margin: 0 },
-      avgOpsPerSec,
-      avgTimeMs,
-      rawSamples,
-      runs,
-      iterationsPerRun,
-      timestamp,
-      executionMode: 'real'
-    };
-    results.push(baseResult);
-
-    // Simulated optimizer bars for the AssemblyScript suite
-    if (configId === 'wasm_as') {
-      results.push({
-        name: 'Fibonacci (wasm-opt)',
-        opsPerSec: avgOpsPerSec * 1.3,
-        stats: { mean: avgTimeMs / 1.3, deviation: 0, margin: 0 },
-        avgOpsPerSec: avgOpsPerSec * 1.3,
-        avgTimeMs: avgTimeMs / 1.3,
-        rawSamples: rawSamples.map(s => s * 1.3),
-        runs,
-        iterationsPerRun,
-        timestamp,
-        executionMode: 'simulated',
-        fallbackReason: `${REASONS.derived} (wasm-opt stage assumed ×1.3; the optimised binary is not loaded or timed.)`
-      });
-      results.push({
-        name: 'Fibonacci (WasmEdge AOT)',
-        opsPerSec: avgOpsPerSec * 2.0,
-        stats: { mean: avgTimeMs / 2.0, deviation: 0, margin: 0 },
-        avgOpsPerSec: avgOpsPerSec * 2.0,
-        avgTimeMs: avgTimeMs / 2.0,
-        rawSamples: rawSamples.map(s => s * 2.0),
-        runs,
-        iterationsPerRun,
-        timestamp,
-        executionMode: 'simulated',
-        fallbackReason: `${REASONS.derived} (WasmEdge AOT stage assumed ×2.0; AOT is not executed in the browser.)`
-      });
-    }
-  }
-
-  // --- 2. Physics / Boids (Multi-Agent) ---
-  // Only time the workload if the module really exports a step function; timing an
-  // empty loop would report a meaningless (huge) ops/sec as if it were measured.
-  const stepBoids = wasmModule.update_boids_openmp || wasmModule.update_boids;
-  if (stepBoids) {
-    if (wasmModule.init_boids) wasmModule.init_boids(1000);
-
-    const iterationsPerRun = options.iterations ?? 500;
-
-    // Warm-up
-    for (let w = 0; w < warmUpRuns; w++) {
-      for (let i = 0; i < iterationsPerRun; i++) {
-        stepBoids.call(wasmModule, 0.016);
-      }
-    }
-
-    // Timed runs
-    const rawSamples = [];
-    for (let r = 0; r < runs; r++) {
-      const startTime = performance.now();
-      for (let i = 0; i < iterationsPerRun; i++) {
-        stepBoids.call(wasmModule, 0.016);
-      }
-      const elapsedMs = performance.now() - startTime;
-      rawSamples.push(iterationsPerRun / (elapsedMs / 1000));
-    }
-
-    const avgOpsPerSec = rawSamples.reduce((a, b) => a + b, 0) / runs;
-    const runTimesMs = rawSamples.map(ops => (iterationsPerRun / ops) * 1000);
-    const avgTimeMs = runTimesMs.reduce((a, b) => a + b, 0) / runs;
-
-    results.push({
-      name: 'Physics Sim (Multi-Agent)',
-      opsPerSec: avgOpsPerSec,
-      stats: { mean: avgTimeMs, deviation: 0, margin: 0 },
-      avgOpsPerSec,
-      avgTimeMs,
-      rawSamples,
-      runs,
-      iterationsPerRun,
-      timestamp,
-      executionMode: 'real'
-    });
-  }
-
-  // --- 3. Fallback for unknown modules ---
-  if (results.length === 0) {
-    const iterationsPerRun = options.iterations ?? 10000;
-    const avgOpsPerSec = 100000;
-    return [{
-      name: 'WASM Execution (Generic)',
-      opsPerSec: avgOpsPerSec,
-      stats: { mean: 0.00001, deviation: 0.000001, margin: 2.0 },
-      avgOpsPerSec,
-      avgTimeMs: (iterationsPerRun / avgOpsPerSec) * 1000,
-      rawSamples: [avgOpsPerSec],
-      runs: 1,
-      iterationsPerRun,
-      timestamp,
-      executionMode: 'simulated',
-      fallbackReason: REASONS.noEntryPoints
-    }];
-  }
-
-  return results;
-}
-
-/**
- * Convenience helper that loads a WASM module for the given configuration and runs
- * a full baseline benchmark with production-grade defaults.
- *
- * <p>Default baseline settings:</p>
- * <ul>
- *   <li>{@code iterations}: 100 000 per run</li>
- *   <li>{@code runs}: 5</li>
- *   <li>{@code warmUpRuns}: 2</li>
- * </ul>
- *
- * @param {Object} config - A configuration object from the {@link configurations} array.
- * @returns {Promise<Array<Object>>} Enriched benchmark results from {@link runWasmBenchmark}.
- */
-async function runBaselineForConfig(config) {
-  const wasmModule = await loadWasmModule(config.id);
-  return runWasmBenchmark(wasmModule, config.id, {
-    iterations: 100000,
-    runs: 5,
-    warmUpRuns: 2
-  });
 }
 
 const GPU_RUNNER_CONFIGS = ['webgl_compute', 'webgpu_compute', 'webgpu_dispatch'];
@@ -308,7 +106,8 @@ async function attemptRealRun(configId) {
   if (wasmConfigs.includes(configId)) {
     try {
       const wasmModule = await loadWasmModule(configId);
-      return { tests: await runWasmBenchmark(wasmModule, configId) };
+      const tests = await runWasmBenchmark(wasmModule, configId);
+      return tests.length > 0 ? { tests } : { reason: REASONS.noEntryPoints };
     } catch (e) {
       console.warn(`WASM failed for ${configId}, falling back to simulation:`, e);
       return { reason: describeFailure(e) };
@@ -320,49 +119,19 @@ async function attemptRealRun(configId) {
 
 // Registry-multiplier simulation. Results are always stamped 'simulated'.
 const simulateConfig = (configId, reason) => new Promise((resolve) => {
-  const m = multipliers[configId] ?? 1.0;
-
-  setTimeout(() => {
-    let results = [];
-
-    // Standard Tests
-    results.push(generateResult(120000 * m, 20000, 'Fibonacci (Base)'));
-    results.push(generateResult(85000 * m, 10000, 'Prime Check'));
-
-    // If this is the "AssemblyScript Suite" rack, add the Optimizer bars here
-    if (configId === 'wasm_as') {
-      results.push(generateResult(120000 * m * 1.3, 20000, 'Fibonacci (wasm-opt)'));
-      results.push(generateResult(120000 * m * 2.5, 20000, 'Fibonacci (WasmEdge AOT)'));
-    }
-
-    if (configId === 'webgpu_compute') {
-      results = [
-        generateResult(500000, 10000, 'Matrix Mult (Naive Global)'),
-        generateResult(2500000, 50000, 'Matrix Mult (Tiled Shared)'), // Much faster
-        generateResult(150000, 10000, 'Physics Sim')
-      ];
-    }
-
-    if (configId === 'webgpu_dispatch') {
-      results = [
-        generateResult(200000, 20000, 'Dispatch Overhead (FPS)'),
-        generateResult(240000, 24000, 'Command Encoding Ops/Sec')
-      ];
-    }
-
-    if (configId === 'webgpu_dispatch_wasm') {
-      results = [
-        generateResult(45000, 5000, 'Dispatch Overhead (WASM FPS)'),
-        generateResult(54000, 6000, 'Command Encoding Ops/Sec (WASM)')
-      ];
-    }
-
-    resolve(tagResults(results, 'simulated', reason));
-  }, 800 + Math.random() * 500);
+  setTimeout(() => resolve(simulateTests(configId, reason)), 800 + Math.random() * 500);
 });
 
 // Run one config; the returned tests each carry executionMode (+ fallbackReason).
 const runConfigBenchmark = async (configId) => {
+  // Optional: measure in the bench server (Node) instead. GPU configs stay here.
+  if (shouldUseBackend(configId)) {
+    try {
+      return await runOnBackend(configId);
+    } catch (e) {
+      console.warn(`Bench server run failed for ${configId}, running in the browser instead:`, e);
+    }
+  }
   const attempt = await attemptRealRun(configId);
   if (attempt.tests) return attempt.tests;
   return simulateConfig(configId, attempt.reason);

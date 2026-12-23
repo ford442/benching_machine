@@ -15,40 +15,65 @@ and fails if this table is stale.
 <!-- BEGIN GENERATED STATUS TABLE (npm run status:generate) -->
 <!-- Do not edit by hand: regenerated from shared/benchmark-registry.json. CI fails if stale. -->
 
-**8 of 24 configs** can run real code from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records `executionMode` and `fallbackReason` (see below).
+**8 of 24 configs** can run real code in the web UI from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records `executionMode` and `fallbackReason` (see below).
 
-| Config ID | Name | Family | Registry status | Artifacts | Effective status | Needs at runtime |
-|-----------|------|--------|-----------------|-----------|------------------|------------------|
-| `js_inline` | Inline Script | js | simulated | — | ⚠️ Simulated | — |
-| `js_external` | External File | js | simulated | — | ⚠️ Simulated | — |
-| `js_wasm_std` | JS + WASM | wasm | simulated | — | ⚠️ Simulated | — |
-| `js_terser` | JS + Terser | js | simulated | — | ⚠️ Simulated | — |
-| `js_closure` | Closure Compiler | js | simulated | — | ⚠️ Simulated | — |
-| `js_esbuild` | esbuild | js | simulated | — | ⚠️ Simulated | — |
-| `js_swc` | SWC | js | simulated | — | ⚠️ Simulated | — |
-| `js_tsc` | TypeScript (tsc) | js | simulated | — | ⚠️ Simulated | — |
-| `js_bigint` | JS BigInt | js | simulated | — | ⚠️ Simulated | — |
-| `wasm_rust` | Rust (wasm-pack) | wasm | real | ✗ missing: `public/benchmarks/rust/rust_benchmark.js`, `public/benchmarks/rust/rust_benchmark_bg.wasm` | ⚠️ Simulated (artifact not in repo) | — |
-| `wasm_cheerp` | Cheerp (C++) | wasm | simulated | ✗ missing: `public/benchmarks/cheerp/cheerp_benchmark.js` | ⚠️ Simulated | — |
-| `wasm_emcc` | Emscripten (C) | wasm | simulated | — | ⚠️ Simulated | — |
-| `wasm_javy` | Javy (JS→WASM) | wasm | simulated | — | ⚠️ Simulated | — |
-| `wasm_as` | AssemblyScript Suite | wasm | real | ✓ in repo | ✅ Real | — |
-| `wasm_simd` | WASM + SIMD | wasm | real | ✓ in repo | ✅ Real | — |
-| `wasm_threads` | WASM + Threads | wasm | real | ✓ in repo | ✅ Real | COOP/COEP isolation |
-| `wasm_openmp` | WASM + OpenMP | wasm | real | ✓ in repo | ✅ Real | COOP/COEP isolation |
-| `wasm_max` | WASM Max | wasm | real | ✓ in repo | ✅ Real | COOP/COEP isolation |
-| `wasm64` | WASM64 | wasm | simulated | — | ⚠️ Simulated | — |
-| `wasmfs` | WASMFS | wasm | simulated | — | ⚠️ Simulated | — |
-| `webgl_compute` | WebGL Compute | gpu | real | — | ✅ Real | WebGL2 |
-| `webgpu_compute` | WebGPU Compute | gpu | real | — | ✅ Real | WebGPU |
-| `webgpu_dispatch` | WebGPU Dispatch Overhead | gpu | real | — | ✅ Real | WebGPU |
-| `webgpu_dispatch_wasm` | WebGPU Dispatch (WASM) | wasm | experimental | ✗ missing: `public/wasm/webgpu_bench.js`, `public/wasm/webgpu_bench.wasm` | ⚠️ Simulated (artifact not in repo) | WebGPU |
+| Config ID | Name | Family | Registry status | Artifacts | Web UI status | Needs at runtime | CLI / API (Node) |
+|-----------|------|--------|-----------------|-----------|---------------|------------------|------------------|
+| `js_inline` | Inline Script | js | simulated | — | ⚠️ Simulated | — | ✅ Real |
+| `js_external` | External File | js | simulated | — | ⚠️ Simulated | — | ✅ Real |
+| `js_wasm_std` | JS + WASM | wasm | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `js_terser` | JS + Terser | js | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `js_closure` | Closure Compiler | js | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `js_esbuild` | esbuild | js | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `js_swc` | SWC | js | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `js_tsc` | TypeScript (tsc) | js | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `js_bigint` | JS BigInt | js | simulated | — | ⚠️ Simulated | — | ✅ Real |
+| `wasm_rust` | Rust (wasm-pack) | wasm | real | ✗ missing: `public/benchmarks/rust/rust_benchmark.js`, `public/benchmarks/rust/rust_benchmark_bg.wasm` | ⚠️ Simulated (artifact not in repo) | — | ⚠️ Simulated (artifact not in repo) |
+| `wasm_cheerp` | Cheerp (C++) | wasm | simulated | ✗ missing: `public/benchmarks/cheerp/cheerp_benchmark.js` | ⚠️ Simulated | — | ⚠️ Simulated |
+| `wasm_emcc` | Emscripten (C) | wasm | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `wasm_javy` | Javy (JS→WASM) | wasm | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `wasm_as` | AssemblyScript Suite | wasm | real | ✓ in repo | ✅ Real | — | ✅ Real |
+| `wasm_simd` | WASM + SIMD | wasm | real | ✓ in repo | ✅ Real | — | ✅ Real |
+| `wasm_threads` | WASM + Threads | wasm | real | ✓ in repo | ✅ Real | COOP/COEP isolation | ✅ Real |
+| `wasm_openmp` | WASM + OpenMP | wasm | real | ✓ in repo | ✅ Real | COOP/COEP isolation | ✅ Real |
+| `wasm_max` | WASM Max | wasm | real | ✓ in repo | ✅ Real | COOP/COEP isolation | ✅ Real |
+| `wasm64` | WASM64 | wasm | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `wasmfs` | WASMFS | wasm | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `webgl_compute` | WebGL Compute | gpu | real | — | ✅ Real | WebGL2 | ⚠️ Simulated |
+| `webgpu_compute` | WebGPU Compute | gpu | real | — | ✅ Real | WebGPU | ⚠️ Simulated |
+| `webgpu_dispatch` | WebGPU Dispatch Overhead | gpu | real | — | ✅ Real | WebGPU | ⚠️ Simulated |
+| `webgpu_dispatch_wasm` | WebGPU Dispatch (WASM) | wasm | experimental | ✗ missing: `public/wasm/webgpu_bench.js`, `public/wasm/webgpu_bench.wasm` | ⚠️ Simulated (artifact not in repo) | WebGPU | ⚠️ Simulated |
+
+### Workloads
+
+Test names and parameters are shared by the web UI, `cli.js run --config` and `/api/run`. A config runs for real only the workloads its module exports; `wasm_rust` also needs its artifact built.
+
+| Workload ID | Test name | What 1 op is | Runs in Node | Real in Node for | Browser implementation |
+|-------------|-----------|--------------|--------------|------------------|------------------------|
+| `fibonacci` | Fibonacci (Base) | Recursive fibonacci(20); 1 op = one call | ✅ Yes | `js_inline`, `js_external`, `js_bigint`, `wasm_rust`, `wasm_as` | `runWasmBenchmark() in src/utils/workloads.js` |
+| `fibonacci_wasm_opt` | Fibonacci (wasm-opt) | Assumed wasm-opt gain on the base result; the optimised binary is never timed | ~ Derived (fibonacci × 1.3) | — | `runWasmBenchmark() in src/utils/workloads.js` |
+| `fibonacci_wasmedge_aot` | Fibonacci (WasmEdge AOT) | Assumed WasmEdge AOT gain on the base result; AOT is never executed | ~ Derived (fibonacci × 2) | — | `runWasmBenchmark() in src/utils/workloads.js` |
+| `prime_check` | Prime Check | Trial-division primality of every integer below 10,000; 1 op = one sweep | ✅ Yes | `js_inline`, `js_external`, `js_bigint` | `runWasmBenchmark() in src/utils/workloads.js` |
+| `matrix_multiply` | Matrix Multiply (64x64) | Allocate, fill and multiply two 64x64 float64 matrices; 1 op = one product | ✅ Yes | `js_inline`, `js_external`, `js_bigint`, `wasm_rust`, `wasm_as` | `runWasmBenchmark() in src/utils/workloads.js` |
+| `physics_sim` | Physics Sim (Multi-Agent) | One 16 ms step of 1,000 boids; 1 op = one step | ✅ Yes | `wasm_simd`, `wasm_threads`, `wasm_openmp`, `wasm_max` | `runWasmBenchmark() in src/utils/workloads.js` |
+| `webgl_matrix` | Matrix Multiply WebGL (256x256) | Fragment-shader matrix multiply | 🌐 Browser only | — | `public/webgl-benchmarks.js` |
+| `webgl_particles` | Particle Simulation WebGL (10000 particles) | Fragment-shader particle update | 🌐 Browser only | — | `public/webgl-benchmarks.js` |
+| `webgl_image` | Image Processing WebGL (512x512) | Fragment-shader 3x3 convolution | 🌐 Browser only | — | `public/webgl-benchmarks.js` |
+| `webgpu_matrix_naive` | Matrix Mult (Naive Global) | 512x512 compute-shader multiply, global memory | 🌐 Browser only | — | `public/webgpu-benchmarks.js` |
+| `webgpu_matrix_tiled` | Matrix Mult (Tiled Shared) | 512x512 compute-shader multiply, workgroup tiles | 🌐 Browser only | — | `public/webgpu-benchmarks.js` |
+| `webgpu_physics` | Physics Simulation | Compute-shader particles, 10,000 x 10 steps | 🌐 Browser only | — | `public/webgpu-benchmarks.js` |
+| `webgpu_image` | Image Processing | 512x512 compute-shader convolution | 🌐 Browser only | — | `public/webgpu-benchmarks.js` |
+| `webgpu_ray_marching` | Ray Marching | 256x256 compute-shader ray marching | 🌐 Browser only | — | `public/webgpu-benchmarks.js` |
+| `webgpu_dispatch` | Dispatch Overhead (FPS) | Many small dispatches encoded from JS | 🌐 Browser only | — | `public/gpu-benchmark-runner.js` |
+| `webgpu_command_encoding` | Command Encoding Ops/Sec | Encoding throughput derived from the dispatch run | 🌐 Browser only | — | `public/gpu-benchmark-runner.js` |
+| `webgpu_dispatch_wasm` | Dispatch Overhead (WASM FPS) | Many small dispatches encoded from C++ | 🌐 Browser only | — | `src/utils/webgpuWasmBenchLoader.js` |
+| `webgpu_command_encoding_wasm` | Command Encoding Ops/Sec (WASM) | Encoding throughput derived from the dispatch run | 🌐 Browser only | — | `src/utils/webgpuWasmBenchLoader.js` |
 
 <!-- END GENERATED STATUS TABLE -->
 
 ## Execution mode in the app
 
-"Registry status" and "Effective status" above describe what a stock checkout *can* do. What a particular run
+"Registry status" and "Web UI status" above describe what a stock checkout *can* do. What a particular run
 *did* is recorded on every result, because browser conditions (WebGPU, cross-origin isolation, a failed module load)
 can still force a fallback.
 
@@ -70,7 +95,9 @@ What you see in the UI:
 Known partial config: `wasm_as` — the base Fibonacci run is measured, but the **wasm-opt** and **WasmEdge AOT** bars are
 the base result × a fixed factor (1.3× / 2.0×), so they are tagged `simulated` and the config is `partial`.
 
-The CLI mock runner used by `backend/server.js` (`backend/benchmarks/configs.js`) tags everything `simulated`.
+`cli.js run --config` and `POST /api/run` (`backend/benchmarks/configs.js`) record the same fields. Results measured in Node
+also carry `runtime: "node"`, and a config lists workloads its module does not implement under `skipped`. Simulated scores are
+on a different scale from measured ones, so compare real results only with other real results.
 
 ## Building Real WASM Benchmarks
 
@@ -107,7 +134,7 @@ npm run build:cheerp
 
 ## GPU Benchmarks (Browser Only)
 
-GPU benchmarks **only run in the browser**. The CLI simulates them with CPU multipliers.
+GPU benchmarks **only run in the browser**. `run --config` returns tagged, fixed simulation scores for them; `run --gpu` times CPU approximations.
 
 | Config | WebGL | WebGPU | Notes |
 |--------|-------|--------|-------|
@@ -125,7 +152,10 @@ If GPU tests fail to initialize:
 - Check browser console for `navigator.gpu` availability
 - Verify COOP/COEP headers are set (dev server sets these)
 
-## CLI (`npm run bench`)
+## CLI
+
+`node backend/cli.js run --config <id>[,<id>]` runs racks by config ID, with the workloads and test names of the web UI
+(see the tables above for what is real in Node). The suite flags below are separate; `--cpu` shares its workloads with `--config js_inline`.
 
 | Suite | Status | Notes |
 |-------|--------|-------|

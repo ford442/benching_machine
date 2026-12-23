@@ -1,8 +1,11 @@
 const Benchmark = require('benchmark');
+const { js } = require('./workloads/kernels');
+const { getWorkload } = require('./workloads');
 
 /**
  * CPU Benchmark Module
- * Tests CPU-intensive operations like mathematical computations
+ * Benchmark.js timings of the shared CPU workloads (names and parameters come from
+ * shared/benchmark-registry.json, so they match `run --config` and the web UI).
  */
 
 class CPUBenchmark {
@@ -12,63 +15,23 @@ class CPUBenchmark {
   }
 
   /**
-   * Fibonacci calculation (recursive) - CPU intensive
-   */
-  fibonacci(n) {
-    if (n <= 1) return n;
-    return this.fibonacci(n - 1) + this.fibonacci(n - 2);
-  }
-
-  /**
-   * Prime number calculation
-   */
-  isPrime(num) {
-    if (num <= 1) return false;
-    if (num <= 3) return true;
-    if (num % 2 === 0 || num % 3 === 0) return false;
-    
-    for (let i = 5; i * i <= num; i += 6) {
-      if (num % i === 0 || num % (i + 2) === 0) return false;
-    }
-    return true;
-  }
-
-  /**
-   * Matrix multiplication
-   */
-  matrixMultiply(a, b) {
-    const result = [];
-    for (let i = 0; i < a.length; i++) {
-      result[i] = [];
-      for (let j = 0; j < b[0].length; j++) {
-        let sum = 0;
-        for (let k = 0; k < a[0].length; k++) {
-          sum += a[i][k] * b[k][j];
-        }
-        result[i][j] = sum;
-      }
-    }
-    return result;
-  }
-
-  /**
    * Run all CPU benchmarks
    */
   async run() {
     return new Promise((resolve) => {
+      const fib = getWorkload('fibonacci');
+      const prime = getWorkload('prime_check');
+      const matrix = getWorkload('matrix_multiply');
+
       this.suite
-        .add('Fibonacci(20)', () => {
-          this.fibonacci(20);
+        .add(fib.testName, () => {
+          js.fibonacci(fib.params.n);
         })
-        .add('Prime Check (10000 iterations)', () => {
-          for (let i = 0; i < 10000; i++) {
-            this.isPrime(i);
-          }
+        .add(prime.testName, () => {
+          js.count_primes(prime.params.limit);
         })
-        .add('Matrix Multiply (10x10)', () => {
-          const matrix1 = Array(10).fill().map(() => Array(10).fill(Math.random()));
-          const matrix2 = Array(10).fill().map(() => Array(10).fill(Math.random()));
-          this.matrixMultiply(matrix1, matrix2);
+        .add(matrix.testName, () => {
+          js.matrix_multiply(matrix.params.size);
         })
         .on('cycle', (event) => {
           const benchmark = event.target;

@@ -3,7 +3,26 @@
 const { program } = require('commander');
 const chalk = require('chalk');
 const { CPUBenchmark, MemoryBenchmark, CompilationBenchmark, GPUBenchmark } = require('./benchmarks');
-const { formatResults, saveResults } = require('./utils/formatter');
+const { configurations, nodeBlocker, findUnknown, runConfigsSequential } = require('./benchmarks/configs');
+const { workloads, getWorkload } = require('./benchmarks/workloads');
+const { formatResults, formatConfigResult, saveResults } = require('./utils/formatter');
+
+// `run --config a,b`: same configs, workloads and JSON shape as the web UI racks.
+async function runConfigs(list, output) {
+  const ids = [...new Set(list.split(',').map((id) => id.trim()).filter(Boolean))];
+  const unknown = findUnknown(ids);
+  if (ids.length === 0 || unknown.length) {
+    console.error(chalk.red(ids.length === 0 ? 'No config ids given.' : `Unknown config id: ${unknown.join(', ')}`));
+    console.error(`Available: ${configurations.map((c) => c.id).join(', ')}`);
+    process.exit(1);
+  }
+  const results = await runConfigsSequential(ids, formatConfigResult);
+  if (output) {
+    saveResults(results, output);
+    console.log(chalk.green(`\n✅ Results saved to ${output}`));
+  }
+  console.log('');
+}
 
 program
   .name('benching-machine')
@@ -17,9 +36,20 @@ program
   .option('-m, --memory', 'Run only memory benchmarks')
   .option('-t, --compilation', 'Run only compilation benchmarks')
   .option('-g, --gpu', 'Run only GPU benchmarks (CPU implementations)')
+  .option('--config <ids>', 'Run configs by ID, comma-separated (takes precedence over the suite flags)')
   .option('-o, --output <file>', 'Save results to file')
   .action(async (options) => {
     console.log(chalk.blue.bold('\n🚀 Benching Machine - Performance Benchmark Suite\n'));
+
+    if (options.config !== undefined) {
+      try {
+        await runConfigs(options.config, options.output);
+      } catch (error) {
+        console.error(chalk.red('\n❌ Error running configs:'), error.message);
+        process.exit(1);
+      }
+      return;
+    }
 
     const results = {
       timestamp: new Date().toISOString(),
@@ -85,9 +115,8 @@ program
     console.log(chalk.blue.bold('\n📋 Available Benchmarks:\n'));
     
     console.log(chalk.yellow('CPU Benchmarks:'));
-    console.log('  - Fibonacci(20): Recursive calculation');
-    console.log('  - Prime Check: Test 10,000 numbers for primality');
-    console.log('  - Matrix Multiply: 10x10 matrix multiplication');
+    ['fibonacci', 'prime_check', 'matrix_multiply'].map(getWorkload)
+      .forEach((w) => console.log(`  - ${w.testName}: ${w.desc}`));
     
     console.log(chalk.yellow('\nMemory Benchmarks:'));
     console.log('  - Array Operations: 10k element array manipulation');
@@ -109,6 +138,17 @@ program
     console.log('  - Ray Marching CPU: 256x256 ray marching');
     console.log('  (Use web UI for WebGL/WebGPU accelerated versions)');
     
+    console.log(chalk.yellow('\nConfigs (run --config <id>[,<id>]):'));
+    configurations.forEach((c) => {
+      const blocker = nodeBlocker(c);
+      console.log(`  - ${c.id}: ${c.name} ${blocker ? chalk.gray(`[simulated] ${blocker}`) : chalk.green('[real in Node]')}`);
+    });
+
+    console.log(chalk.yellow('\nWorkloads:'));
+    workloads.forEach((w) => {
+      console.log(`  - ${w.id}: ${w.testName} ${chalk.gray(w.node ? '' : '[browser only]')}`);
+    });
+
     console.log(chalk.gray('\nRun benchmarks with: npm run bench\n'));
   });
 

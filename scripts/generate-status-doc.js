@@ -6,7 +6,7 @@
 //   node scripts/generate-status-doc.js --check  # exit 1 if the table is stale (CI)
 const fs = require('fs');
 const path = require('path');
-const { ROOT, evaluateAll } = require('./lib/status');
+const { ROOT, registry, evaluateAll } = require('./lib/status');
 
 const DOC = path.join(ROOT, 'BENCHMARKS_STATUS.md');
 const BEGIN = '<!-- BEGIN GENERATED STATUS TABLE (npm run status:generate) -->';
@@ -20,6 +20,22 @@ function artifactCell(r) {
   return `✗ missing: ${r.missing.map((p) => `\`${p}\``).join(', ')}`;
 }
 
+// Targets that implement each workload in Node (see backend/benchmarks/workloads).
+const TARGET_WORKLOADS = {
+  js: ['fibonacci', 'prime_check', 'matrix_multiply'],
+  js_bigint: ['fibonacci', 'prime_check', 'matrix_multiply'],
+  assemblyscript: ['fibonacci', 'matrix_multiply'],
+  rust: ['fibonacci', 'matrix_multiply'],
+  swarm: ['physics_sim'],
+};
+
+function nodeConfigs(w) {
+  const ids = registry.configurations
+    .filter((c) => c.nodeTarget && TARGET_WORKLOADS[c.nodeTarget].includes(w.id))
+    .map((c) => `\`${c.id}\``);
+  return ids.join(', ') || '—';
+}
+
 function renderTable() {
   const rows = evaluateAll();
   const real = rows.filter((r) => r.effective === 'Real').length;
@@ -27,16 +43,30 @@ function renderTable() {
     BEGIN,
     '<!-- Do not edit by hand: regenerated from shared/benchmark-registry.json. CI fails if stale. -->',
     '',
-    `**${real} of ${rows.length} configs** can run real code from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records \`executionMode\` and \`fallbackReason\` (see below).`,
+    `**${real} of ${rows.length} configs** can run real code in the web UI from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records \`executionMode\` and \`fallbackReason\` (see below).`,
     '',
-    '| Config ID | Name | Family | Registry status | Artifacts | Effective status | Needs at runtime |',
-    '|-----------|------|--------|-----------------|-----------|------------------|------------------|',
+    '| Config ID | Name | Family | Registry status | Artifacts | Web UI status | Needs at runtime | CLI / API (Node) |',
+    '|-----------|------|--------|-----------------|-----------|---------------|------------------|------------------|',
   ];
   rows.forEach((r) => {
     const icon = EFFECTIVE_ICON[r.effective] || '⚠️';
     lines.push(
-      `| \`${r.id}\` | ${r.name} | ${r.family} | ${r.registryStatus} | ${artifactCell(r)} | ${icon} ${r.effective} | ${r.requires.join(', ') || '—'} |`
+      `| \`${r.id}\` | ${r.name} | ${r.family} | ${r.registryStatus} | ${artifactCell(r)} | ${icon} ${r.effective} | ${r.requires.join(', ') || '—'} | ${r.node === 'Real' ? '✅' : '⚠️'} ${r.node} |`
     );
+  });
+  lines.push(
+    '',
+    '### Workloads',
+    '',
+    'Test names and parameters are shared by the web UI, `cli.js run --config` and `/api/run`. A config runs for real only the workloads its module exports; `wasm_rust` also needs its artifact built.',
+    '',
+    '| Workload ID | Test name | What 1 op is | Runs in Node | Real in Node for | Browser implementation |',
+    '|-------------|-----------|--------------|--------------|------------------|------------------------|'
+  );
+  registry.workloads.forEach((w) => {
+    let node = w.node ? '✅ Yes' : '🌐 Browser only';
+    if (w.derivedFrom) node = `~ Derived (${w.derivedFrom} × ${w.factor})`;
+    lines.push(`| \`${w.id}\` | ${w.testName} | ${w.desc} | ${node} | ${nodeConfigs(w)} | \`${w.browser}\` |`);
   });
   lines.push('', END);
   return lines.join('\n');
