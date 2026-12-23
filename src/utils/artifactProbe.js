@@ -98,7 +98,7 @@ export function predictExecution(config, probe) {
   }
   const status = config.compilation && config.compilation.status;
   if (!art && !(config.requires && config.requires.length) && status === 'simulated') {
-    return { executionMode: 'simulated', fallbackReason: REASONS.byDesign };
+    return { executionMode: 'simulated', fallbackReason: config.simulatedReason || REASONS.byDesign };
   }
   return { executionMode: 'real' };
 }

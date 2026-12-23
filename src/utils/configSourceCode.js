@@ -23,11 +23,10 @@ function fibonacci(n) {
 module.exports = { fibonacci };`,
 
   js_wasm_std: `// ── JS + WASM (Vanilla Loading) ──
-const wasmModule = await WebAssembly.compileStreaming(
-  fetch('./module.wasm')
-);
-const instance = await WebAssembly.instantiate(wasmModule, imports);
-instance.exports.fibonacci(35);`,
+// Timed: one cold start of an already-fetched module
+const module = await WebAssembly.compile(bytes);
+const instance = await WebAssembly.instantiate(module, imports);
+instance.exports.fibonacci(10);`,
 
   js_terser: `// ── Terser (Minified & Mangled) ──
 // Input: standard JS
@@ -86,11 +85,9 @@ int fibonacci(int n) {
 }`,
 
   wasm_emcc: `// ── Emscripten (Pure C → WASM) ──
-#include <emscripten.h>
-
-EMSCRIPTEN_KEEPALIVE
+// emcc -O3 --no-entry -s STANDALONE_WASM=1
 int fibonacci(int n) {
-  if (n < 2) return n;
+  if (n <= 1) return n;
   return fibonacci(n - 1) + fibonacci(n - 2);
 }`,
 

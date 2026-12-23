@@ -1,4 +1,5 @@
 import { urlExists } from './artifactProbe';
+import { createStartupTarget } from './wasmStartup';
 
 /**
  * Loader failure with a machine-readable `code` so the runner can record an
@@ -21,6 +22,24 @@ export async function loadWasmModule(configId) {
   try {
     let module;
     switch (configId) {
+      case 'js_wasm_std':
+        // Not instantiated here: compiling and instantiating is what gets timed.
+        module = createStartupTarget(await fetchWasm('/benchmarks/physics/candy_physics.wasm'));
+        break;
+
+      case 'wasm_emcc': {
+        // Scalar C via Emscripten: a standalone module, no imports and no JS glue.
+        const bytes = await fetchWasm('/benchmarks/emcc/emcc_benchmark.wasm');
+        try {
+          const { instance } = await WebAssembly.instantiate(bytes);
+          if (instance.exports._initialize) instance.exports._initialize();
+          module = instance.exports;
+        } catch (e) {
+          throw new LoaderError('LOAD_FAILED', `Emscripten C WASM load failed: ${e.message}`);
+        }
+        break;
+      }
+
       case 'wasm_as':
       case 'wasm_asc_opt':
         // AssemblyScript (ES Module)
@@ -123,6 +142,14 @@ async function waitForRuntime(module, timeoutMs = 10000) {
     }
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
+}
+
+async function fetchWasm(publicPath) {
+  const url = process.env.PUBLIC_URL + publicPath;
+  await checkFileExists(url);
+  const response = await fetch(url);
+  if (!response.ok) throw new LoaderError('LOAD_FAILED', `Failed to fetch ${url}: HTTP ${response.status}`);
+  return response.arrayBuffer();
 }
 
 // Pre-check that a build artifact is really served (a 404 on a dev server returns

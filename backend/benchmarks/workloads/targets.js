@@ -10,6 +10,7 @@ const vm = require('vm');
 const { createRequire } = require('module');
 const { pathToFileURL } = require('url');
 const kernels = require('./kernels');
+const { createStartupTarget } = require('./wasm_startup');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
 
@@ -53,6 +54,12 @@ const loaders = {
     return glue.default({ module_or_path: fs.readFileSync(wasm) }); // raw exports, as in the browser
   },
   swarm: loadSwarm,
+  emcc: async ([wasm]) => {
+    const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasm));
+    if (instance.exports._initialize) instance.exports._initialize();
+    return instance.exports;
+  },
+  wasm_startup: async ([wasm]) => createStartupTarget(fs.readFileSync(wasm)),
 };
 
 const missingArtifacts = (config) => (config.artifacts || []).filter((p) => !fs.existsSync(path.join(ROOT, p)));

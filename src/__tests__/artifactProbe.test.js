@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { artifactUrl, urlExists, probeArtifacts, predictExecution } from '../utils/artifactProbe';
 import registry from '../../shared/benchmark-registry.json';
 
@@ -73,6 +75,10 @@ describe('predictExecution', () => {
   test('registry-simulated config with nothing to load → simulated by design', () => {
     expect(predictExecution(cfg({ compilation: { status: 'simulated' } }), probe()).executionMode).toBe('simulated');
   });
+  test('a config can say why it is simulated', () => {
+    const p = predictExecution(cfg({ compilation: { status: 'simulated' }, simulatedReason: 'No toolchain.' }), probe());
+    expect(p).toEqual({ executionMode: 'simulated', fallbackReason: 'No toolchain.' });
+  });
   test('artifacts present + capabilities met → real', () => {
     const p = predictExecution(cfg({ artifacts: ['public/a.js'], requires: ['webgpu'] }), probe({ x: { available: true, missing: [] } }));
     expect(p).toEqual({ executionMode: 'real' });
@@ -86,6 +92,15 @@ describe('registry declarations', () => {
   test('requires[] only uses capabilities the probe knows about', () => {
     const known = ['webgpu', 'webgl2', 'crossOriginIsolation'];
     registry.configurations.forEach((c) => (c.requires || []).forEach((r) => expect(known).toContain(r)));
+  });
+  test('every real WASM config has a loader and an artifact', () => {
+    const real = registry.configurations.filter((c) => c.compilation.family === 'wasm' && c.compilation.status === 'real');
+    real.forEach((c) => {
+      expect(registry.wasmLoaderConfigs).toContain(c.id);
+      const loader = fs.readFileSync(path.resolve(__dirname, '../utils/wasmLoader.js'), 'utf8');
+      expect(loader).toContain(`case '${c.id}':`);
+      expect(c.artifacts.length).toBeGreaterThan(0);
+    });
   });
   test('every config the browser loader loads from an artifact declares it', () => {
     const { wasmLoaderConfigs } = registry;

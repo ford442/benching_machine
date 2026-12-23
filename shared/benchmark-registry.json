@@ -12,9 +12,9 @@
       "multiplier": 1.05,
       "workloads": ["fibonacci", "prime_check", "matrix_multiply"], "nodeTarget": "js" },
     { "id": "js_wasm_std", "name": "JS + WASM", "desc": "Vanilla WASM Loading", "color": "#654ff0",
-      "compilation": { "family": "wasm", "toolchain": "WebAssembly.compile()", "backend": "Browser WASM engine", "language": "WebAssembly", "optLevel": "none", "flags": [], "postProcess": [], "status": "simulated" },
+      "compilation": { "family": "wasm", "toolchain": "WebAssembly.compile()", "backend": "Browser WASM engine", "language": "WebAssembly", "optLevel": "none", "flags": [], "postProcess": [], "status": "real" },
       "multiplier": 2.5,
-      "workloads": ["fibonacci", "prime_check", "matrix_multiply"] },
+      "workloads": ["wasm_startup"], "nodeTarget": "wasm_startup", "artifacts": ["public/benchmarks/physics/candy_physics.wasm"] },
 
     { "id": "js_terser", "name": "JS + Terser", "desc": "Minified & Mangled", "color": "#fab1a0",
       "compilation": { "family": "js", "toolchain": "Terser", "backend": "V8", "language": "JavaScript", "optLevel": "minify+mangle", "flags": ["--compress", "--mangle"], "postProcess": [], "status": "simulated" },
@@ -51,13 +51,14 @@
       "multiplier": 2.45,
       "workloads": ["fibonacci", "prime_check", "matrix_multiply"], "artifacts": ["public/benchmarks/cheerp/cheerp_benchmark.js"] },
     { "id": "wasm_emcc", "name": "Emscripten (C)", "desc": "Pure C→WASM Baseline", "color": "#a29bfe",
-      "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C", "optLevel": "O3", "flags": ["-O3", "-s WASM=1"], "postProcess": [], "status": "simulated" },
+      "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C", "optLevel": "O3", "flags": ["-O3", "--no-entry", "-s STANDALONE_WASM=1"], "postProcess": [], "status": "real" },
       "multiplier": 2.4,
-      "workloads": ["fibonacci", "prime_check", "matrix_multiply"] },
+      "workloads": ["fibonacci", "prime_check", "matrix_multiply"], "nodeTarget": "emcc", "artifacts": ["public/benchmarks/emcc/emcc_benchmark.wasm"] },
     { "id": "wasm_javy", "name": "Javy (JS→WASM)", "desc": "JS via QuickJS in WASM", "color": "#fd79a8",
       "compilation": { "family": "wasm", "toolchain": "Javy", "backend": "QuickJS + WASM", "language": "JavaScript", "optLevel": "none", "flags": [], "postProcess": [], "status": "simulated" },
       "multiplier": 0.6,
-      "workloads": ["fibonacci", "prime_check", "matrix_multiply"] },
+      "workloads": ["fibonacci", "prime_check", "matrix_multiply"],
+      "simulatedReason": "Javy is not part of the build: no QuickJS-in-WASM module is produced, so no JS runs inside WASM. Results are the registry multiplier." },
 
     { "id": "wasm_as", "name": "AssemblyScript Suite", "desc": "Base vs Optimized vs AOT", "color": "#007acc",
       "compilation": { "family": "wasm", "toolchain": "asc", "backend": "Binaryen", "language": "AssemblyScript", "optLevel": "O3s", "flags": ["-O3", "--runtime minimal"], "postProcess": ["wasm-opt -O3", "WasmEdge AOT"], "status": "real" },
@@ -84,11 +85,13 @@
     { "id": "wasm64", "name": "WASM64", "desc": "64-bit Memory Address Space", "color": "#1abc9c",
       "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-s WASM=2", "-s USE_PTHREADS=1"], "postProcess": [], "status": "simulated" },
       "multiplier": 2.3,
-      "workloads": ["fibonacci", "prime_check", "matrix_multiply"] },
+      "workloads": ["fibonacci", "prime_check", "matrix_multiply"],
+      "simulatedReason": "No wasm64 build yet: it needs an Emscripten Memory64 build and a browser that supports Memory64. Results are the registry multiplier." },
     { "id": "wasmfs", "name": "WASMFS", "desc": "In-Memory Filesystem for WASM", "color": "#16a085",
       "compilation": { "family": "wasm", "toolchain": "emcc", "backend": "LLVM", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-s WASMFS=1", "-s USE_PTHREADS=1"], "postProcess": [], "status": "simulated" },
       "multiplier": 2.0,
-      "workloads": ["fibonacci", "prime_check", "matrix_multiply"] },
+      "workloads": ["fibonacci", "prime_check", "matrix_multiply"],
+      "simulatedReason": "No WASMFS build yet: it needs an Emscripten -sWASMFS build and a file I/O workload, which the suite does not define. Results are the registry multiplier." },
 
     { "id": "webgl_compute", "name": "WebGL Compute", "desc": "Fragment Shader Compute", "color": "#00d4ff",
       "compilation": { "family": "gpu", "toolchain": "GLSL→GPU driver", "backend": "GPU (fragment shader)", "language": "GLSL ES 3.0", "optLevel": "driver", "flags": [], "postProcess": [], "status": "real" },
@@ -114,6 +117,7 @@
     {"id": "fibonacci_wasmedge_aot", "testName": "Fibonacci (WasmEdge AOT)", "desc": "Assumed WasmEdge AOT gain on the base result; AOT is never executed", "node": true, "browser": "runWasmBenchmark() in src/utils/workloads.js", "derivedFrom": "fibonacci", "factor": 2.0},
     {"id": "prime_check", "testName": "Prime Check", "desc": "Trial-division primality of every integer below 10,000; 1 op = one sweep", "node": true, "browser": "runWasmBenchmark() in src/utils/workloads.js", "params": {"limit": 10000}, "iterations": 500, "sim": {"base": 85000, "variance": 10000, "scaled": true}},
     {"id": "matrix_multiply", "testName": "Matrix Multiply (64x64)", "desc": "Allocate, fill and multiply two 64x64 float64 matrices; 1 op = one product", "node": true, "browser": "runWasmBenchmark() in src/utils/workloads.js", "params": {"size": 64}, "iterations": 50, "sim": {"base": 45000, "variance": 8000, "scaled": true}},
+    {"id": "wasm_startup", "testName": "WASM Compile + Instantiate", "desc": "WebAssembly.compile() and instantiate() of the 6 KB AssemblyScript module plus one fibonacci(10) call, fetch excluded; 1 op = one cold start", "node": true, "browser": "runWasmBenchmark() in src/utils/workloads.js", "async": true, "overhead": true, "params": {"n": 10}, "iterations": 50, "sim": {"base": 2000, "variance": 200, "scaled": true}},
     {"id": "physics_sim", "testName": "Physics Sim (Multi-Agent)", "desc": "One 16 ms step of 1,000 boids; 1 op = one step", "node": true, "browser": "runWasmBenchmark() in src/utils/workloads.js", "params": {"count": 1000, "dt": 0.016}, "iterations": 2000, "sim": {"base": 60000, "variance": 10000, "scaled": true}},
     {"id": "webgl_matrix", "testName": "Matrix Multiply WebGL (256x256)", "desc": "Fragment-shader matrix multiply", "node": false, "browser": "public/webgl-benchmarks.js", "sim": {"base": 900000, "variance": 5000, "scaled": false}},
     {"id": "webgl_particles", "testName": "Particle Simulation WebGL (10000 particles)", "desc": "Fragment-shader particle update", "node": false, "browser": "public/webgl-benchmarks.js", "sim": {"base": 150000, "variance": 10000, "scaled": false}},
@@ -130,8 +134,8 @@
   ],
 
   "wasmLoaderConfigs": [
-    "wasm_rust", "wasm_cheerp", "wasm_as", "wasm_openmp", "wasm_max",
-    "wasm_simd", "wasm_threads", "wasm_emcc", "wasm_javy", "wasm64", "wasmfs"
+    "js_wasm_std", "wasm_rust", "wasm_cheerp", "wasm_as", "wasm_openmp", "wasm_max",
+    "wasm_simd", "wasm_threads", "wasm_emcc"
   ],
 
   "machineProfiles": {

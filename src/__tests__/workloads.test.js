@@ -15,6 +15,7 @@ const fullModule = {
   matrix_multiply: (size) => 2 * size ** 3,
   init_boids: () => {},
   update_boids: () => {},
+  wasm_startup: async () => 55,
 };
 
 describe('workload registry', () => {
@@ -52,7 +53,7 @@ describe('CLI / web parity', () => {
   test.each(configurations.map((c) => [c.id, c]))('%s reports the same test names', async (id, config) => {
     expect(names(simulateWorkloads(config, 1, 'r'))).toEqual(names(simulateTests(id, 'r')));
     const web = await runWasmBenchmark(fullModule, id, quick);
-    const node = runWorkloads(config, fullModule, quick);
+    const node = await runWorkloads(config, fullModule, quick);
     expect(names(node.tests)).toEqual(names(web));
     expect(node.tests.map((t) => t.executionMode)).toEqual(web.map((t) => t.executionMode));
   });
@@ -62,7 +63,7 @@ describe('CLI / web parity', () => {
     const broken = { fibonacci: fullModule.fibonacci, matrix_multiply: () => undefined };
     const config = configurations.find((c) => c.id === 'wasm_rust');
     expect(names(await runWasmBenchmark(broken, 'wasm_rust', quick))).toEqual(['Fibonacci (Base)']);
-    const node = runWorkloads(config, broken, quick);
+    const node = await runWorkloads(config, broken, quick);
     expect(names(node.tests)).toEqual(['Fibonacci (Base)']);
     expect(names(node.skipped)).toEqual(['Prime Check', 'Matrix Multiply (64x64)']);
     warn.mockRestore();

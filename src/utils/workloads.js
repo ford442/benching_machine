@@ -41,6 +41,11 @@ const operations = {
     if (module.__collect) return () => { module.matrix_multiply(size); module.__collect(); };
     return () => module.matrix_multiply(size);
   },
+  async wasm_startup(module, { n }) {
+    if (!module.wasm_startup) return null;
+    if ((await module.wasm_startup(10)) !== 55) throw new Error('fibonacci(10) returned a wrong result');
+    return () => module.wasm_startup(n);
+  },
   physics_sim(module, { count, dt }) {
     const step = module.update_boids_openmp || module.update_boids;
     if (!step) return null;
@@ -49,16 +54,37 @@ const operations = {
   },
 };
 
+const defaults = (workload, { iterations = workload.iterations, runs = 5, warmUpRuns = 2 } = {}) =>
+  ({ iterations, runs, warmUpRuns });
+
 /** Untimed warm-up runs, then `runs` timed runs of `iterations` ops, averaged. */
-export function measure(workload, op, { iterations = workload.iterations, runs = 5, warmUpRuns = 2 } = {}) {
+export function measure(workload, op, options) {
+  const { iterations, runs, warmUpRuns } = defaults(workload, options);
   const once = () => {
     const start = performance.now();
     for (let i = 0; i < iterations; i++) op();
     return performance.now() - start;
   };
   for (let w = 0; w < warmUpRuns; w++) once();
-  const times = Array.from({ length: runs }, once);
+  return summarize(workload, Array.from({ length: runs }, once), iterations);
+}
 
+/** measure() for an `op` that returns a promise: each one is awaited before the next. */
+export async function measureAsync(workload, op, options) {
+  const { iterations, runs, warmUpRuns } = defaults(workload, options);
+  const once = async () => {
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) await op();
+    return performance.now() - start;
+  };
+  for (let w = 0; w < warmUpRuns; w++) await once();
+  const times = [];
+  for (let r = 0; r < runs; r++) times.push(await once());
+  return summarize(workload, times, iterations);
+}
+
+function summarize(workload, times, iterations) {
+  const runs = times.length;
   const rawSamples = times.map((ms) => iterations / (ms / 1000));
   const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const avgOpsPerSec = mean(rawSamples);
@@ -115,9 +141,10 @@ export async function runWasmBenchmark(wasmModule, configId, options) {
       continue;
     }
     try {
-      const op = operations[workload.id] && operations[workload.id](wasmModule, workload.params);
+      const op = operations[workload.id] && await operations[workload.id](wasmModule, workload.params);
       if (!op) continue;
-      measured[workload.id] = measure(workload, op, options);
+      const time = workload.async ? measureAsync : measure;
+      measured[workload.id] = await time(workload, op, options);
       tests.push(measured[workload.id]);
     } catch (e) {
       console.warn(`${configId}: ${workload.testName} was not measured:`, e);

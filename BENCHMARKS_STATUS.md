@@ -15,13 +15,13 @@ and fails if this table is stale.
 <!-- BEGIN GENERATED STATUS TABLE (npm run status:generate) -->
 <!-- Do not edit by hand: regenerated from shared/benchmark-registry.json. CI fails if stale. -->
 
-**8 of 24 configs** can run real code in the web UI from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records `executionMode` and `fallbackReason` (see below).
+**10 of 24 configs** can run real code in the web UI from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records `executionMode` and `fallbackReason` (see below).
 
 | Config ID | Name | Family | Registry status | Artifacts | Web UI status | Needs at runtime | CLI / API (Node) |
 |-----------|------|--------|-----------------|-----------|---------------|------------------|------------------|
 | `js_inline` | Inline Script | js | simulated | — | ⚠️ Simulated | — | ✅ Real |
 | `js_external` | External File | js | simulated | — | ⚠️ Simulated | — | ✅ Real |
-| `js_wasm_std` | JS + WASM | wasm | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `js_wasm_std` | JS + WASM | wasm | real | ✓ in repo | ✅ Real | — | ✅ Real |
 | `js_terser` | JS + Terser | js | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
 | `js_closure` | Closure Compiler | js | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
 | `js_esbuild` | esbuild | js | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
@@ -30,7 +30,7 @@ and fails if this table is stale.
 | `js_bigint` | JS BigInt | js | simulated | — | ⚠️ Simulated | — | ✅ Real |
 | `wasm_rust` | Rust (wasm-pack) | wasm | real | ✗ missing: `public/benchmarks/rust/rust_benchmark.js`, `public/benchmarks/rust/rust_benchmark_bg.wasm` | ⚠️ Simulated (artifact not in repo) | — | ⚠️ Simulated (artifact not in repo) |
 | `wasm_cheerp` | Cheerp (C++) | wasm | simulated | ✗ missing: `public/benchmarks/cheerp/cheerp_benchmark.js` | ⚠️ Simulated | — | ⚠️ Simulated |
-| `wasm_emcc` | Emscripten (C) | wasm | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
+| `wasm_emcc` | Emscripten (C) | wasm | real | ✓ in repo | ✅ Real | — | ✅ Real |
 | `wasm_javy` | Javy (JS→WASM) | wasm | simulated | — | ⚠️ Simulated | — | ⚠️ Simulated |
 | `wasm_as` | AssemblyScript Suite | wasm | real | ✓ in repo | ✅ Real | — | ✅ Real |
 | `wasm_simd` | WASM + SIMD | wasm | real | ✓ in repo | ✅ Real | — | ✅ Real |
@@ -44,17 +44,24 @@ and fails if this table is stale.
 | `webgpu_dispatch` | WebGPU Dispatch Overhead | gpu | real | — | ✅ Real | WebGPU | ⚠️ Simulated |
 | `webgpu_dispatch_wasm` | WebGPU Dispatch (WASM) | wasm | experimental | ✗ missing: `public/wasm/webgpu_bench.js`, `public/wasm/webgpu_bench.wasm` | ⚠️ Simulated (artifact not in repo) | WebGPU | ⚠️ Simulated |
 
+### Why some configs have no real build
+
+- `wasm_javy`: Javy is not part of the build: no QuickJS-in-WASM module is produced, so no JS runs inside WASM. Results are the registry multiplier.
+- `wasm64`: No wasm64 build yet: it needs an Emscripten Memory64 build and a browser that supports Memory64. Results are the registry multiplier.
+- `wasmfs`: No WASMFS build yet: it needs an Emscripten -sWASMFS build and a file I/O workload, which the suite does not define. Results are the registry multiplier.
+
 ### Workloads
 
 Test names and parameters are shared by the web UI, `cli.js run --config` and `/api/run`. A config runs for real only the workloads its module exports; `wasm_rust` also needs its artifact built.
 
 | Workload ID | Test name | What 1 op is | Runs in Node | Real in Node for | Browser implementation |
 |-------------|-----------|--------------|--------------|------------------|------------------------|
-| `fibonacci` | Fibonacci (Base) | Recursive fibonacci(20); 1 op = one call | ✅ Yes | `js_inline`, `js_external`, `js_bigint`, `wasm_rust`, `wasm_as` | `runWasmBenchmark() in src/utils/workloads.js` |
+| `fibonacci` | Fibonacci (Base) | Recursive fibonacci(20); 1 op = one call | ✅ Yes | `js_inline`, `js_external`, `js_bigint`, `wasm_rust`, `wasm_emcc`, `wasm_as` | `runWasmBenchmark() in src/utils/workloads.js` |
 | `fibonacci_wasm_opt` | Fibonacci (wasm-opt) | Assumed wasm-opt gain on the base result; the optimised binary is never timed | ~ Derived (fibonacci × 1.3) | — | `runWasmBenchmark() in src/utils/workloads.js` |
 | `fibonacci_wasmedge_aot` | Fibonacci (WasmEdge AOT) | Assumed WasmEdge AOT gain on the base result; AOT is never executed | ~ Derived (fibonacci × 2) | — | `runWasmBenchmark() in src/utils/workloads.js` |
-| `prime_check` | Prime Check | Trial-division primality of every integer below 10,000; 1 op = one sweep | ✅ Yes | `js_inline`, `js_external`, `js_bigint` | `runWasmBenchmark() in src/utils/workloads.js` |
-| `matrix_multiply` | Matrix Multiply (64x64) | Allocate, fill and multiply two 64x64 float64 matrices; 1 op = one product | ✅ Yes | `js_inline`, `js_external`, `js_bigint`, `wasm_rust`, `wasm_as` | `runWasmBenchmark() in src/utils/workloads.js` |
+| `prime_check` | Prime Check | Trial-division primality of every integer below 10,000; 1 op = one sweep | ✅ Yes | `js_inline`, `js_external`, `js_bigint`, `wasm_emcc` | `runWasmBenchmark() in src/utils/workloads.js` |
+| `matrix_multiply` | Matrix Multiply (64x64) | Allocate, fill and multiply two 64x64 float64 matrices; 1 op = one product | ✅ Yes | `js_inline`, `js_external`, `js_bigint`, `wasm_rust`, `wasm_emcc`, `wasm_as` | `runWasmBenchmark() in src/utils/workloads.js` |
+| `wasm_startup` | WASM Compile + Instantiate | WebAssembly.compile() and instantiate() of the 6 KB AssemblyScript module plus one fibonacci(10) call, fetch excluded; 1 op = one cold start | ✅ Yes | `js_wasm_std` | `runWasmBenchmark() in src/utils/workloads.js` |
 | `physics_sim` | Physics Sim (Multi-Agent) | One 16 ms step of 1,000 boids; 1 op = one step | ✅ Yes | `wasm_simd`, `wasm_threads`, `wasm_openmp`, `wasm_max` | `runWasmBenchmark() in src/utils/workloads.js` |
 | `webgl_matrix` | Matrix Multiply WebGL (256x256) | Fragment-shader matrix multiply | 🌐 Browser only | — | `public/webgl-benchmarks.js` |
 | `webgl_particles` | Particle Simulation WebGL (10000 particles) | Fragment-shader particle update | 🌐 Browser only | — | `public/webgl-benchmarks.js` |
@@ -99,6 +106,10 @@ the base result × a fixed factor (1.3× / 2.0×), so they are tagged `simulated
 also carry `runtime: "node"`, and a config lists workloads its module does not implement under `skipped`. Simulated scores are
 on a different scale from measured ones, so compare real results only with other real results.
 
+`js_wasm_std` measures a cold start, not kernel throughput: `WebAssembly.compile()` + `instantiate()` of the committed
+AssemblyScript module plus one call, with the bytes already fetched. Each iteration appends a unique custom section so
+the engine's compiled-module cache cannot answer. The speedup chart leaves this test out of its average.
+
 ## Building Real WASM Benchmarks
 
 ### Prerequisites
@@ -121,6 +132,9 @@ npm run build:rust
 
 # AssemblyScript suite with wasm-opt and WasmEdge AOT (wasm_as)
 npm run build:physics
+
+# Emscripten: scalar C baseline (wasm_emcc)
+npm run build:emcc
 
 # Emscripten: OpenMP + Threads (wasm_openmp, wasm_max)
 npm run build:omp
@@ -200,14 +214,14 @@ Load baselines from the web UI:
 ## New in 2026-05
 
 ### wasm64 (64-bit Memory Addressing)
-- **Status**: Simulated (ready for real testing)
+- **Status**: Simulated (no build yet; see the table above)
 - **Benefit**: Support >4GB memory spaces
 - **Overhead**: ~2.3× baseline JS (same as vanilla WASM)
 - **When to use**: Large dataset processing, memory-intensive algorithms
 - **Caveat**: Not all browsers support WASM64 yet; older toolchains may not generate it
 
 ### wasmfs (In-Memory Filesystem)
-- **Status**: Simulated (ready for real testing)
+- **Status**: Simulated (no build yet; see the table above)
 - **Benefit**: Virtual filesystem for C/C++ code expecting POSIX file I/O
 - **Overhead**: ~2.0× baseline JS (VFS abstraction cost)
 - **When to use**: Porting legacy C++ code that uses file operations
@@ -290,5 +304,5 @@ When adding a config (e.g., `wasm_simdx4`):
 
 ---
 
-**Last Updated**: December 15, 2026
+**Last Updated**: December 23, 2026
 **Maintainers**: Benchmark suite team

@@ -4,15 +4,36 @@
 const RUNS = 5;
 const WARM_UP_RUNS = 2;
 
-function measure(workload, op, { iterations = workload.iterations, runs = RUNS, warmUpRuns = WARM_UP_RUNS } = {}) {
+const defaults = (workload, { iterations = workload.iterations, runs = RUNS, warmUpRuns = WARM_UP_RUNS } = {}) =>
+  ({ iterations, runs, warmUpRuns });
+
+function measure(workload, op, options) {
+  const { iterations, runs, warmUpRuns } = defaults(workload, options);
   const once = () => {
     const start = performance.now();
     for (let i = 0; i < iterations; i++) op();
     return performance.now() - start;
   };
   for (let w = 0; w < warmUpRuns; w++) once();
-  const times = Array.from({ length: runs }, once);
+  return summarize(workload, Array.from({ length: runs }, once), iterations);
+}
 
+/** measure() for an `op` that returns a promise: each one is awaited before the next. */
+async function measureAsync(workload, op, options) {
+  const { iterations, runs, warmUpRuns } = defaults(workload, options);
+  const once = async () => {
+    const start = performance.now();
+    for (let i = 0; i < iterations; i++) await op();
+    return performance.now() - start;
+  };
+  for (let w = 0; w < warmUpRuns; w++) await once();
+  const times = [];
+  for (let r = 0; r < runs; r++) times.push(await once());
+  return summarize(workload, times, iterations);
+}
+
+function summarize(workload, times, iterations) {
+  const runs = times.length;
   const rawSamples = times.map((ms) => iterations / (ms / 1000));
   const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
   const avgOpsPerSec = mean(rawSamples);
@@ -38,4 +59,4 @@ function measure(workload, op, { iterations = workload.iterations, runs = RUNS, 
   };
 }
 
-module.exports = { measure };
+module.exports = { measure, measureAsync };

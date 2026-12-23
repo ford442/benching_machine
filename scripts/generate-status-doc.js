@@ -27,6 +27,8 @@ const TARGET_WORKLOADS = {
   assemblyscript: ['fibonacci', 'matrix_multiply'],
   rust: ['fibonacci', 'matrix_multiply'],
   swarm: ['physics_sim'],
+  emcc: ['fibonacci', 'prime_check', 'matrix_multiply'],
+  wasm_startup: ['wasm_startup'],
 };
 
 function nodeConfigs(w) {
@@ -54,6 +56,11 @@ function renderTable() {
       `| \`${r.id}\` | ${r.name} | ${r.family} | ${r.registryStatus} | ${artifactCell(r)} | ${icon} ${r.effective} | ${r.requires.join(', ') || '—'} | ${r.node === 'Real' ? '✅' : '⚠️'} ${r.node} |`
     );
   });
+  const explained = registry.configurations.filter((c) => c.simulatedReason);
+  if (explained.length) {
+    lines.push('', '### Why some configs have no real build', '');
+    explained.forEach((c) => lines.push(`- \`${c.id}\`: ${c.simulatedReason}`));
+  }
   lines.push(
     '',
     '### Workloads',
