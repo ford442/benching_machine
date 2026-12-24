@@ -13,6 +13,7 @@ const implementations = Object.fromEntries(
     require('./prime_check'),
     require('./matrix_multiply'),
     require('./physics_sim'),
+    require('./wasm_startup'),
   ].map((w) => [w.id, w])
 );
 
@@ -47,9 +48,9 @@ function derive(workload, base, reason = derivedReason(workload)) {
 
 /**
  * Run every workload of `config` that `target` implements.
- * @returns {{tests: object[], skipped: {name: string, reason: string}[]}}
+ * @returns {Promise<{tests: object[], skipped: {name: string, reason: string}[]}>}
  */
-function runWorkloads(config, target, options) {
+async function runWorkloads(config, target, options) {
   const measured = {};
   const tests = [];
   const skipped = [];
@@ -67,7 +68,7 @@ function runWorkloads(config, target, options) {
       continue;
     }
     try {
-      measured[id] = impl.runInNode(target, workload, options);
+      measured[id] = await impl.runInNode(target, workload, options);
       tests.push(measured[id]);
     } catch (e) {
       skipped.push({ name: workload.testName, reason: `Failed: ${e.message}` });

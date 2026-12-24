@@ -60,12 +60,14 @@ export const configurations = [
       "optLevel": "none",
       "flags": [],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
-      "fibonacci",
-      "prime_check",
-      "matrix_multiply"
+      "wasm_startup"
+    ],
+    "nodeTarget": "wasm_startup",
+    "artifacts": [
+      "public/benchmarks/physics/candy_physics.wasm"
     ]
   },
   {
@@ -276,15 +278,20 @@ export const configurations = [
       "optLevel": "O3",
       "flags": [
         "-O3",
-        "-s WASM=1"
+        "--no-entry",
+        "-s STANDALONE_WASM=1"
       ],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
+    ],
+    "nodeTarget": "emcc",
+    "artifacts": [
+      "public/benchmarks/emcc/emcc_benchmark.wasm"
     ]
   },
   {
@@ -306,7 +313,8 @@ export const configurations = [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
-    ]
+    ],
+    "simulatedReason": "Javy is not part of the build: no QuickJS-in-WASM module is produced, so no JS runs inside WASM. Results are the registry multiplier."
   },
   {
     "id": "wasm_as",
@@ -499,7 +507,8 @@ export const configurations = [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
-    ]
+    ],
+    "simulatedReason": "No wasm64 build yet: it needs an Emscripten Memory64 build and a browser that supports Memory64. Results are the registry multiplier."
   },
   {
     "id": "wasmfs",
@@ -524,7 +533,8 @@ export const configurations = [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
-    ]
+    ],
+    "simulatedReason": "No WASMFS build yet: it needs an Emscripten -sWASMFS build and a file I/O workload, which the suite does not define. Results are the registry multiplier."
   },
   {
     "id": "webgl_compute",
@@ -726,6 +736,24 @@ export const workloads = [
     }
   },
   {
+    "id": "wasm_startup",
+    "testName": "WASM Compile + Instantiate",
+    "desc": "WebAssembly.compile() and instantiate() of the 6 KB AssemblyScript module plus one fibonacci(10) call, fetch excluded; 1 op = one cold start",
+    "node": true,
+    "browser": "runWasmBenchmark() in src/utils/workloads.js",
+    "async": true,
+    "overhead": true,
+    "params": {
+      "n": 10
+    },
+    "iterations": 50,
+    "sim": {
+      "base": 2000,
+      "variance": 200,
+      "scaled": true
+    }
+  },
+  {
     "id": "physics_sim",
     "testName": "Physics Sim (Multi-Agent)",
     "desc": "One 16 ms step of 1,000 boids; 1 op = one step",
@@ -889,6 +917,7 @@ export const workloads = [
 ];
 
 export const wasmLoaderConfigs = [
+  "js_wasm_std",
   "wasm_rust",
   "wasm_cheerp",
   "wasm_as",
@@ -896,10 +925,7 @@ export const wasmLoaderConfigs = [
   "wasm_max",
   "wasm_simd",
   "wasm_threads",
-  "wasm_emcc",
-  "wasm_javy",
-  "wasm64",
-  "wasmfs"
+  "wasm_emcc"
 ];
 
 export const machineProfiles = {

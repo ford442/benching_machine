@@ -36,6 +36,7 @@ benching_machine/
 │       ├── gpu.js              # GPU benchmarks (CPU approximations in CLI)
 │       └── index.js            # Module re-exports
 │   └── experiments/
+│       ├── emcc_scalar/        # Scalar C baseline (no threads/SIMD/OpenMP)
 │       ├── physics/            # AssemblyScript + wasm-opt + WasmEdge AOT
 │       ├── swarm/              # Emscripten C++ with OpenMP/Pthreads
 │       └── benchmark1/         # Misc GPU dispatch experiments
@@ -56,6 +57,7 @@ benching_machine/
 │       ├── workloads.js        # Browser runner + simulator for the shared workload registry
 │       ├── benchApi.js         # Optional bench server client (REACT_APP_USE_BACKEND=true)
 │       ├── wasmLoader.js       # Dynamic WASM module loader (throws typed LoaderError)
+│       ├── wasmStartup.js      # Compile + instantiate target for js_wasm_std
 │       ├── artifactProbe.js    # Startup HEAD-check of registry artifacts + browser capability probe
 │       ├── executionMode.js    # executionMode / fallbackReason helpers (tagging, summaries, stats)
 │       ├── machineProfiles.js  # Re-exports generated machineProfiles + helpers
@@ -112,6 +114,9 @@ These are required for "real" (non-simulated) WASM benchmarks. See `BENCHMARKS_S
 # Rust → WASM via wasm-pack (produces public/benchmarks/rust/)
 npm run build:rust
 
+# C → WASM scalar baseline via Emscripten (produces public/benchmarks/emcc/)
+npm run build:emcc
+
 # C++ → WASM via Emscripten with OpenMP/Pthreads (produces public/wasm/)
 npm run build:omp
 
@@ -128,7 +133,7 @@ npm run build:cheerp
 |------|---------|---------|
 | Rust + Cargo | wasm_rust | https://rustup.rs |
 | wasm-pack | wasm_rust | `npm install -g wasm-pack` |
-| Emscripten (emcc) | wasm_openmp, wasm_max, wasm_emcc | https://emscripten.org/docs/getting_started/downloads.html |
+| Emscripten (emcc) | wasm_emcc, wasm_simd, wasm_threads, wasm_openmp, wasm_max | https://emscripten.org/docs/getting_started/downloads.html |
 | AssemblyScript (asc) | wasm_as | `npm install -g assemblyscript` |
 | wasm-opt | wasm_as (opt stage) | ships with binaryen — `npm install -g binaryen` |
 | WasmEdge | wasm_as (AOT stage) | https://wasmedge.org/docs/start/install |
@@ -172,7 +177,7 @@ Benchmark configuration has a **single hand-edited source file**: `shared/benchm
 
    Commit the regenerated files alongside the registry change. `npm run config:check` (run in CI) fails the build if the generated files are stale relative to the registry.
 
-3. **`src/utils/wasmLoader.js`** — if the config loads a WASM artifact, add a `case` for its `id` pointing to the artifact path.
+3. **`src/utils/wasmLoader.js`** — if the config loads a WASM artifact, add a `case` for its `id` pointing to the artifact path, and list the id in the registry's `wasmLoaderConfigs`. A config with no toolchain support stays `simulated`, out of that list, with a `simulatedReason` that the UI and CLI report as its `fallbackReason`.
 
 4. **`BENCHMARKS_STATUS.md`** — the status table is generated: run `npm run status:generate` and commit it (`npm run status:check` runs in CI). If the config loads a build artifact, list it in the registry's `artifacts[]` (and any browser needs in `requires[]`); a config is only labelled Real in the docs when those artifacts are in the repo.
 
@@ -256,13 +261,13 @@ Use **Save Results** / **Compare to Saved** buttons in BenchmarkRunner to track 
 | Command | Purpose |
 |---------|---------|
 | `npm run copy:assets` | Copies `design/rack_unit_*.png` → `public/design/` (auto-run by `npm run web` / `npm run build`) |
-| `npm run build:all-wasm` | physics, omp, rust, cheerp, webgpu builds, then `copy:assets`. Missing toolchains skip with a message |
+| `npm run build:all-wasm` | physics, emcc, omp, rust, cheerp, webgpu builds, then `copy:assets`. Missing toolchains skip with a message |
 | `npm run verify:artifacts` | Fails if any registry `artifacts[]` file or rack image is missing on disk. Run after `build:all-wasm` |
 | `npm run check:artifacts` | Git-tracked artifacts vs status labels (CI, warn-only) |
 
-Output locations (all consumed by the loaders): physics → `public/benchmarks/physics/`, rust → `public/benchmarks/rust/`, cheerp → `public/benchmarks/cheerp/`, swarm/webgpu → `public/wasm/`.
+Output locations (all consumed by the loaders): physics → `public/benchmarks/physics/`, emcc → `public/benchmarks/emcc/`, rust → `public/benchmarks/rust/`, cheerp → `public/benchmarks/cheerp/`, swarm/webgpu → `public/wasm/`.
 
-Committed vs built: small WASM artifacts (`public/benchmarks/physics/`, `public/wasm/swarm.*`) are committed. Large rack images (7–8 MB each) are *not* committed in `public/design/`; they are copied from `design/`. Rust, Cheerp and WebGPU artifacts are built locally or in CI and not committed.
+Committed vs built: small WASM artifacts (`public/benchmarks/physics/`, `public/benchmarks/emcc/`, `public/wasm/swarm.*`) are committed. Large rack images (7–8 MB each) are *not* committed in `public/design/`; they are copied from `design/`. Rust, Cheerp and WebGPU artifacts are built locally or in CI and not committed.
 
 ---
 
@@ -276,6 +281,9 @@ Results without the field (old snapshots/baselines) display as "Unverified". Sum
 | Config | Status | Notes |
 |--------|--------|-------|
 | wasm_rust | Real only once built | `npm run build:rust`; artifact is not committed, so a stock checkout simulates it |
+| js_wasm_std | Real | Cold start (compile + instantiate + one call) of the committed physics module |
+| wasm_emcc | Real | Artifact committed; rebuild with `npm run build:emcc` |
+| wasm_javy / wasm64 / wasmfs | Simulated | No toolchain or build yet; see `simulatedReason` in the registry |
 | wasm_openmp / wasm_max | Real | Artifact committed; rebuild with `npm run build:omp`. Needs COOP/COEP isolation |
 | wasm_as (physics) | Partial | Base run is real (artifact committed); wasm-opt / AOT bars are derived ×1.3 / ×2.0 |
 | js_inline / js_external / js_bigint | Simulated in web, real in CLI | `run --config` executes the JS kernels in Node |
@@ -288,14 +296,13 @@ Results without the field (old snapshots/baselines) display as "Unverified". Sum
 
 ## Missing / Candidate Compilation Methods
 
-These are not yet in the benchmark suite but are worth adding:
+These are in the registry but still simulated; real builds are worth adding:
 
 | id | Toolchain | Why |
 |----|-----------|-----|
 | `js_esbuild` | esbuild (Go) | Fastest bundler/minifier; used in Vite, widely replacing Terser |
 | `js_swc` | SWC (Rust) | Rust-based JS/TS transpiler; default in Next.js 13+ |
 | `js_tsc` | tsc (TypeScript) | Baseline TypeScript compiler output; contrast with tsgo |
-| `wasm_emcc` | emcc (C scalar) | Pure C→WASM baseline without OpenMP/threads |
 | `wasm_javy` | Javy/QuickJS | JS interpreted inside WASM — unique JS-in-WASM portability tradeoff |
 
 ---

@@ -24,7 +24,8 @@ function nodeBlocker(config) {
     return 'Browser-only: needs WebGL/WebGPU, which Node does not provide.';
   }
   if (!config.nodeTarget) {
-    return 'No real build of this config runs in Node yet: ops/sec = baseline workload × registry multiplier.';
+    return config.simulatedReason
+      || 'No real build of this config runs in Node yet: ops/sec = baseline workload × registry multiplier.';
   }
   const missing = missingArtifacts(config);
   if (missing.length) {

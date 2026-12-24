@@ -27,6 +27,6 @@ jobs:
       - name: CLI smoke test
         run: node backend/cli.js run --cpu
       - name: CLI config-ID smoke test
-        run: node backend/cli.js run --config js_inline,wasm_as,wasm_simd
+        run: node backend/cli.js run --config js_inline,js_wasm_std,wasm_emcc,wasm_as,wasm_simd
       - name: Artifact vs status report
         run: node scripts/check-artifacts.js --warn

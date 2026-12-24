@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import './CompilerComparisonView.css';
+import { workloads } from '../generated/benchmarkRegistry';
 import { saveSnapshot, loadSnapshot, diffSnapshots } from '../utils/snapshotManager';
 import ExecutionModeBadge from './ExecutionModeBadge';
 import { MODE_META, getExecutionMode, getFallbackReason, getTestMode } from '../utils/executionMode';
@@ -18,6 +19,11 @@ function avgOps(config) {
   if (!config.tests || config.tests.length === 0) return 0;
   return config.tests.reduce((s, t) => s + (t.opsPerSec || 0), 0) / config.tests.length;
 }
+
+// Startup-cost tests are not throughput of a kernel, so they are left out of
+// the speedup average, where they would read as a slowdown.
+const OVERHEAD_TESTS = new Set(workloads.filter(w => w.overhead).map(w => w.testName));
+const kernelTests = (config) => (config.tests || []).filter(t => !OVERHEAD_TESTS.has(t.name));
 
 // All unique test names across all configs, ordered by frequency
 function collectTestNames(configs) {
@@ -110,8 +116,13 @@ function ChartGroupedBars({ configs, diff }) {
 
 // ── Chart B: Speedup over js_inline baseline ─────────────────────────────────
 
+// Pinned before tests are filtered out, so the badge still describes the config.
+const modeOfConfig = (c) => ({ executionMode: getExecutionMode(c), fallbackReason: getFallbackReason(c) });
+
 function ChartSpeedup({ configs, diff }) {
-  const activeConfigs = configs.filter(c => c.tests && c.tests.length > 0);
+  const activeConfigs = configs
+    .map(c => ({ ...c, tests: kernelTests(c), ...(c.tests?.length ? modeOfConfig(c) : {}) }))
+    .filter(c => c.tests.length > 0);
   const baseline = activeConfigs.find(c => c.id === 'js_inline');
   const baselineOps = baseline ? avgOps(baseline) : null;
 
@@ -167,6 +178,7 @@ function ChartSpeedup({ configs, diff }) {
       })}
       <div style={{ fontSize: '0.65rem', color: '#444', marginTop: 6 }}>
         Vertical tick = 1.0× (js_inline baseline). Grouped by family: js → wasm → gpu.
+        Startup-cost tests (compile + instantiate) are not averaged in; see Grouped Bars.
       </div>
     </div>
   );

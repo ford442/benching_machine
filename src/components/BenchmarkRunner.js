@@ -114,7 +114,8 @@ async function attemptRealRun(configId) {
     }
   }
 
-  return { reason: REASONS.byDesign };
+  const config = configurations.find(c => c.id === configId);
+  return { reason: (config && config.simulatedReason) || REASONS.byDesign };
 }
 
 // Registry-multiplier simulation. Results are always stamped 'simulated'.

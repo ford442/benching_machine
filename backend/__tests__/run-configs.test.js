@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const app = require('../server');
 const { runConfig } = require('../benchmarks/configs');
+const { uniqueCopy } = require('../benchmarks/workloads/wasm_startup');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
 const real = (config) => config.tests.filter((t) => t.executionMode === 'real').map((t) => t.name);
@@ -17,6 +18,30 @@ test('JS and committed WASM configs are measured in Node', async () => {
   const as = await runConfig('wasm_as');
   assert.strictEqual(as.executionMode, 'partial');
   assert.deepStrictEqual(real(as), ['Fibonacci (Base)', 'Matrix Multiply (64x64)']);
+});
+
+test('scalar C baseline and WASM cold start are measured in Node', async () => {
+  const emcc = await runConfig('wasm_emcc');
+  assert.strictEqual(emcc.executionMode, 'real', emcc.fallbackReason);
+  assert.deepStrictEqual(real(emcc), ['Fibonacci (Base)', 'Prime Check', 'Matrix Multiply (64x64)']);
+  const std = await runConfig('js_wasm_std');
+  assert.strictEqual(std.executionMode, 'real', std.fallbackReason);
+  assert.deepStrictEqual(real(std), ['WASM Compile + Instantiate']);
+});
+
+test('cold-start modules have distinct bytes, so the compile cache cannot answer', () => {
+  const bytes = fs.readFileSync(path.join(__dirname, '../../public/benchmarks/physics/candy_physics.wasm'));
+  const [a, b] = [uniqueCopy(bytes), uniqueCopy(bytes)];
+  assert.ok(!a.equals(b));
+  assert.ok(WebAssembly.validate(a));
+});
+
+test('configs without a toolchain say why they are simulated', async () => {
+  for (const [id, why] of [['wasm_javy', /Javy/], ['wasm64', /Memory64/], ['wasmfs', /WASMFS/]]) {
+    const config = await runConfig(id);
+    assert.strictEqual(config.executionMode, 'simulated');
+    assert.match(config.fallbackReason, why);
+  }
 });
 
 test('threaded swarm module is measured every time', async () => {
