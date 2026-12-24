@@ -401,3 +401,33 @@
   background: linear-gradient(to right, #111, #00d4ff);
   border: 1px solid #222;
 }
+
+/* ── WebGPU dispatch: JS vs WASM ── */
+.dispatch-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.dispatch-ratio {
+  font-size: 1.4rem;
+  color: #eee;
+  margin-bottom: 6px;
+}
+
+.dispatch-note {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: #999;
+}
+
+.dispatch-warning {
+  color: #e0b050;
+  margin-top: 6px;
+}
+
+/* Room for the value printed after a full-width bar. */
+.grouped-chart .bar-track {
+  margin-right: 60px;
+}

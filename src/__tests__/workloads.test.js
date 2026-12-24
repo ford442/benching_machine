@@ -42,10 +42,11 @@ describe('workload registry', () => {
   });
 
   test.each(workloads.filter((w) => !w.node))('$id: test name matches its browser implementation', (w) => {
-    // The WASM dispatch names are assigned by the component that runs the loader.
-    const file = w.browser.endsWith('webgpuWasmBenchLoader.js') ? 'src/components/BenchmarkRunner.js' : w.browser;
-    const source = fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
-    expect(source).toContain(`'${w.testName}'`);
+    // Both dispatch racks implement the same workloads, so `browser` lists two files.
+    w.browser.split(', ').forEach((file) => {
+      const source = fs.readFileSync(path.resolve(__dirname, '../..', file), 'utf8');
+      expect(source).toContain(`'${w.testName}'`);
+    });
   });
 });
 

@@ -1,113 +1,37 @@
 # WebGPU WASM Dispatch Benchmark
 
-Experimental real Emscripten + WebGPU benchmark for measuring CPU-side WebGPU
-command creation/submission overhead from C++/WASM.
-
-Emscripten WebGPU support is still maturing. Expect API differences across
-Emscripten versions, async device creation constraints, limited feature/limit
-coverage compared with native Dawn, and browser-specific behavior.
+C++ side of the WebGPU dispatch-overhead comparison (`webgpu_dispatch_wasm`). It runs the same loop as
+`generativeShaderOverheadJS()` in `public/webgpu-benchmarks.js`, through Emscripten's `emdawnwebgpu` bindings.
+See section 4 of `AGENTS.md` for what is measured, and for the known limitations.
 
 ## Build
 
-From this directory:
+Install the Emscripten version in `emsdk-version.txt` and activate it, then from the repo root:
 
 ```bash
-chmod +x build.sh
-./build.sh
+npm run build:webgpu
 ```
 
-The script writes:
+This writes `public/wasm/webgpu_bench.js` and `public/wasm/webgpu_bench.wasm`. Commit both: CI rebuilds them with the
+same version and fails if they differ. The first build downloads the `emdawnwebgpu` port. Set `OPT_LEVEL=-O0` to debug;
+never commit or time such a build.
 
-```text
-public/wasm/webgpu_bench.js
-public/wasm/webgpu_bench.wasm
-```
+Browser and toolchain requirements:
 
-The exact command is:
+- Chrome or Edge 113+ (Windows, macOS, ChromeOS), Chrome 121+ on Android. Linux Chrome may need
+  `--enable-unsafe-webgpu --enable-features=Vulkan`. Other browsers work if `navigator.gpu.requestAdapter()` succeeds,
+  but only Chromium is tested. The page must be served from localhost or HTTPS.
+- Emscripten 4.0.10+ to rebuild. The committed files use the version in `backend/experiments/webgpu_wasm/emsdk-version.txt`.
 
-```bash
-emcc main.cpp -o ../../../public/wasm/webgpu_bench.js \
-  -std=c++17 \
-  -O3 \
-  -s USE_WEBGPU=1 \
-  -s WASM=1 \
-  -s MODULARIZE=1 \
-  -s EXPORT_NAME=createWebGPUWasmBenchmark \
-  -s ENVIRONMENT=web \
-  -s ALLOW_MEMORY_GROWTH=1 \
-  -s "EXPORTED_FUNCTIONS=['_initializeWebGPUDevice','_isWebGPUDeviceReady','_hasWebGPUDeviceFailed','_runGenerativeShaderOverhead']" \
-  -s "EXPORTED_RUNTIME_METHODS=['ccall','cwrap']"
-```
+## Exports
 
-Use `-O3` for production timing runs. Use `-O2` while iterating if compile time
-matters more than final throughput. Avoid `-O0` for benchmark numbers because
-it measures debug overhead more than WebGPU glue overhead.
+Everything asynchronous is started, then polled. `src/utils/webgpuWasmBenchLoader.js` is the reference caller.
 
-## React Integration
-
-`src/utils/webgpuWasmBenchLoader.js` looks for `public/wasm/webgpu_bench.js`
-first, then falls back to the older `webgpu_wasm_benchmark.js` name. If neither
-artifact loads, `webgpu_dispatch_wasm` in `BenchmarkRunner.js` keeps using the
-simulated educational fallback.
-
-## JavaScript Usage
-
-The output is modularized. Load it, trigger async WebGPU device creation, wait
-until the device is ready, then call the exported benchmark:
-
-```js
-const module = await createWebGPUWasmBenchmark();
-
-module.ccall('initializeWebGPUDevice', 'number', [], []);
-
-const waitForDevice = () =>
-  new Promise((resolve, reject) => {
-    const poll = () => {
-      if (module.ccall('isWebGPUDeviceReady', 'number', [], [])) {
-        resolve();
-        return;
-      }
-
-      if (module.ccall('hasWebGPUDeviceFailed', 'number', [], [])) {
-        reject(new Error('WASM WebGPU device creation failed'));
-        return;
-      }
-
-      setTimeout(poll, 16);
-    };
-
-    poll();
-  });
-
-await waitForDevice();
-
-const fps = module.ccall(
-  'runGenerativeShaderOverhead',
-  'number',
-  ['number'],
-  [5000]
-);
-```
-
-The direct exported symbol is also available as:
-
-```js
-const fps = module._runGenerativeShaderOverhead(5000);
-```
-
-## Current Limitations
-
-- Device creation is asynchronous. Calling `runGenerativeShaderOverhead` before
-  readiness returns `-1` and starts initialization if needed.
-- The benchmark loop updates a `time` uniform, creates a command encoder,
-  begins a compute pass, dispatches 16 workgroups over a 1,024-float storage
-  buffer, and submits the command buffer each frame.
-- The measured hot path is API-heavy by design. The main Emscripten glue costs
-  are expected around `Queue::WriteBuffer`, encoder/pass creation, and
-  `Queue::Submit`.
-- Browser WebGPU support, adapter selection, exposed limits, and error behavior
-  can differ between Chrome versions and platforms.
-- Emscripten's `-s USE_WEBGPU=1` API surface may differ from the newer
-  `--use-port=emdawnwebgpu` flow used by some Dawn C++ examples.
-- Keep the simulated fallback because many local and CI environments do not
-  have Emscripten installed or cannot expose browser WebGPU.
+| Function | Purpose |
+|----------|---------|
+| `initializeWebGPUDevice()` | Request a device. Call again to retry; a ready device is kept |
+| `isWebGPUDeviceReady()` / `hasWebGPUDeviceFailed()` | Poll the request |
+| `getLastWebGPUError()` | Message of the last failure |
+| `startGenerativeShaderOverhead(frames)` | Start a run; returns 1 if started |
+| `getRunState()` | 1 warming up, 2 measuring, 3 done, -1 failed |
+| `getEncodeMs()` / `getTotalMs()` | CPU encode + submit time / the same plus the GPU wait |

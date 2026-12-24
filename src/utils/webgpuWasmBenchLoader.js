@@ -1,148 +1,147 @@
-let cachedBench = null;
-let loadPromise = null;
+// webgpuWasmBenchLoader.js
+//
+// Loads and drives the C++ side of the WebGPU dispatch-overhead benchmark
+// (backend/experiments/webgpu_wasm → public/wasm/webgpu_bench.{js,wasm}).
+//
+// Every step the browser completes asynchronously (adapter, device, GPU work)
+// is started in C++ and polled from here. Failures are thrown as LoaderError
+// with a `code`, so the UI can say exactly why a run was simulated.
 
-const DEFAULT_NUM_FRAMES = 5000;
-const DEVICE_READY_TIMEOUT_MS = 5000;
+import { LoaderError } from './wasmLoader';
+import { artifactUrl, urlExists } from './artifactProbe';
 
-const publicUrl = process.env.PUBLIC_URL || '';
+const SCRIPT = 'public/wasm/webgpu_bench.js';
+const WASM = 'public/wasm/webgpu_bench.wasm';
 
-const candidateScripts = [
-  `${publicUrl}/wasm/webgpu_bench.js`,
-  `${publicUrl}/wasm/webgpu_wasm_benchmark.js`
-];
+const DEFAULTS = {
+  numFrames: 5000,
+  deviceAttempts: 3,
+  deviceTimeoutMs: 5000, // per attempt
+  retryDelayMs: 250, // doubled after each attempt
+  runTimeoutMs: 60000,
+  pollMs: 16,
+};
 
-async function fileExists(url) {
-  try {
-    const response = await fetch(url, { method: 'HEAD' });
-    return response.ok && !(response.headers.get('content-type') || '').includes('text/html');
-  } catch {
-    return false;
-  }
-}
+// RunState in main.cpp
+const RUN_DONE = 3;
+const RUN_FAILED = -1;
 
-function loadScriptOnce(src) {
-  const existing = document.querySelector(`script[src="${src}"]`);
-  if (existing) {
-    return Promise.resolve();
-  }
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const callNumber = (module, name, ...args) => module.ccall(name, 'number', args.map(() => 'number'), args);
+const lastError = (module) => module.ccall('getLastWebGPUError', 'string', [], []) || 'no details reported';
+
+function loadScript(src) {
   return new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = src;
     script.async = true;
     script.onload = resolve;
-    script.onerror = () => reject(new Error(`Failed to load ${src}`));
+    script.onerror = () => {
+      script.remove(); // so that the next run can try again
+      reject(new LoaderError('LOAD_FAILED', `could not load ${src}`, { url: src }));
+    };
     document.head.appendChild(script);
   });
 }
 
-function callNumber(module, name, args = []) {
-  if (typeof module.ccall === 'function') {
-    return module.ccall(name, 'number', args.map(() => 'number'), args);
+async function instantiateModule() {
+  if (!navigator.gpu) throw new LoaderError('NO_WEBGPU', 'navigator.gpu is not available');
+
+  const urls = { [SCRIPT]: artifactUrl(SCRIPT), [WASM]: artifactUrl(WASM) };
+  for (const [path, url] of Object.entries(urls)) {
+    if (!(await urlExists(url))) throw new LoaderError('ARTIFACT_MISSING', `${path} not found`, { url: path });
   }
 
-  const direct = module[`_${name}`] || module[name];
-  if (typeof direct !== 'function') {
-    throw new Error(`Emscripten export not found: ${name}`);
+  if (typeof window.createWebGPUWasmBenchmark !== 'function') await loadScript(urls[SCRIPT]);
+  if (typeof window.createWebGPUWasmBenchmark !== 'function') {
+    throw new LoaderError('LOAD_FAILED', `${SCRIPT} did not define createWebGPUWasmBenchmark; rebuild it with npm run build:webgpu`);
   }
 
-  return direct(...args);
+  try {
+    return await window.createWebGPUWasmBenchmark({
+      locateFile: (file) => (file.endsWith('.wasm') ? urls[WASM] : file),
+    });
+  } catch (e) {
+    throw new LoaderError('LOAD_FAILED', `could not instantiate ${WASM}: ${(e && e.message) || e}`);
+  }
 }
 
-async function waitForDevice(module) {
-  callNumber(module, 'initializeWebGPUDevice');
+/** Resolves once the module holds a device; retries failed or stuck requests. */
+export async function waitForDevice(module, options = {}) {
+  const { deviceAttempts, deviceTimeoutMs, retryDelayMs, pollMs } = { ...DEFAULTS, ...options };
+  let error;
+
+  for (let attempt = 1; attempt <= deviceAttempts; attempt++) {
+    if (attempt > 1) await sleep(retryDelayMs * 2 ** (attempt - 2));
+    callNumber(module, 'initializeWebGPUDevice'); // no-op when ready; otherwise starts afresh
+
+    const start = performance.now();
+    error = null;
+    while (!error) {
+      if (callNumber(module, 'isWebGPUDeviceReady')) return;
+      if (callNumber(module, 'hasWebGPUDeviceFailed')) {
+        error = new LoaderError('DEVICE_FAILED', `WebGPU device creation failed after ${attempt} attempt(s): ${lastError(module)}`);
+      } else if (performance.now() - start >= deviceTimeoutMs) {
+        error = new LoaderError('DEVICE_TIMEOUT', `no WebGPU device within ${deviceTimeoutMs} ms, after ${attempt} attempt(s)`);
+      } else {
+        await sleep(pollMs);
+      }
+    }
+    console.warn(`[webgpu_dispatch_wasm] attempt ${attempt}/${deviceAttempts}: ${error.message}`);
+  }
+  throw error;
+}
+
+/** Run the C++ loop once. The times are taken in C++, so polling does not affect them. */
+export async function measureDispatch(module, options = {}) {
+  const { numFrames, runTimeoutMs, pollMs } = { ...DEFAULTS, ...options };
+  if (!callNumber(module, 'startGenerativeShaderOverhead', numFrames)) {
+    throw new LoaderError('RUN_FAILED', 'the C++ benchmark refused to start (device lost or a run already in progress)');
+  }
 
   const start = performance.now();
-  while (performance.now() - start < DEVICE_READY_TIMEOUT_MS) {
-    if (callNumber(module, 'isWebGPUDeviceReady')) {
-      return;
+  for (;;) {
+    const state = callNumber(module, 'getRunState');
+    if (state === RUN_DONE) break;
+    if (state === RUN_FAILED) throw new LoaderError('RUN_FAILED', `the C++ benchmark failed: ${lastError(module)}`);
+    if (performance.now() - start >= runTimeoutMs) {
+      throw new LoaderError('RUN_TIMEOUT', `the C++ benchmark did not finish within ${runTimeoutMs} ms`);
     }
-
-    if (callNumber(module, 'hasWebGPUDeviceFailed')) {
-      throw new Error('WASM WebGPU device creation failed');
-    }
-
-    await new Promise(resolve => setTimeout(resolve, 16));
+    await sleep(pollMs);
   }
 
-  throw new Error('Timed out waiting for WASM WebGPU device');
+  const encodeMs = callNumber(module, 'getEncodeMs');
+  const totalMs = callNumber(module, 'getTotalMs');
+  if (!(encodeMs > 0 && totalMs > 0)) throw new LoaderError('RUN_FAILED', 'the C++ benchmark reported no elapsed time');
+  return { numFrames, encodeMs, totalMs };
 }
 
-function normalizeGlobalBench(globalBench) {
-  if (!globalBench) {
-    return null;
+let modulePromise = null;
+
+/** Measured results for `webgpu_dispatch_wasm`; test names match `webgpu_dispatch`. */
+export async function runWebGPUWasmDispatch(options) {
+  if (!modulePromise) modulePromise = instantiateModule();
+  try {
+    const module = await modulePromise;
+    await waitForDevice(module, options);
+    const { numFrames, encodeMs, totalMs } = await measureDispatch(module, options);
+
+    const result = (name, timeMs) => ({
+      name,
+      opsPerSec: Math.round((numFrames * 1000) / timeMs),
+      stats: { mean: timeMs, deviation: 0, margin: 0 },
+      timeMs,
+      frames: numFrames,
+      source: SCRIPT,
+      executionMode: 'real',
+    });
+    return [
+      result('Dispatch Overhead (FPS)', totalMs),
+      result('Command Encoding Ops/Sec', encodeMs),
+    ];
+  } catch (e) {
+    modulePromise = null; // start clean next time instead of caching the failure
+    throw e;
   }
-
-  if (typeof globalBench.runGenerativeShaderOverhead === 'function') {
-    return {
-      source: 'global',
-      async runGenerativeShaderOverhead(numFrames = DEFAULT_NUM_FRAMES) {
-        return globalBench.runGenerativeShaderOverhead(numFrames);
-      }
-    };
-  }
-
-  return null;
-}
-
-async function createModuleFromScript(scriptUrl) {
-  await loadScriptOnce(scriptUrl);
-
-  const factory = window.createWebGPUWasmBenchmark;
-  if (typeof factory !== 'function') {
-    throw new Error('createWebGPUWasmBenchmark factory was not registered');
-  }
-
-  const wasmUrl = scriptUrl.replace(/\.js$/, '.wasm');
-  const module = await factory({
-    locateFile(path) {
-      return path.endsWith('.wasm') ? wasmUrl : path;
-    }
-  });
-
-  await waitForDevice(module);
-
-  return {
-    source: scriptUrl,
-    async runGenerativeShaderOverhead(numFrames = DEFAULT_NUM_FRAMES) {
-      const fps = callNumber(module, 'runGenerativeShaderOverhead', [numFrames]);
-      if (fps < 0) {
-        throw new Error(`WASM WebGPU benchmark returned ${fps}`);
-      }
-      return fps;
-    }
-  };
-}
-
-export async function loadWebGPUWasmBench() {
-  if (cachedBench) {
-    return cachedBench;
-  }
-
-  const globalBench = normalizeGlobalBench(window.WebGPUWasmBench);
-  if (globalBench) {
-    cachedBench = globalBench;
-    return cachedBench;
-  }
-
-  if (!loadPromise) {
-    loadPromise = (async () => {
-      for (const scriptUrl of candidateScripts) {
-        if (!(await fileExists(scriptUrl))) {
-          continue;
-        }
-
-        try {
-          return await createModuleFromScript(scriptUrl);
-        } catch (error) {
-          console.warn(`Failed to initialize ${scriptUrl}:`, error);
-        }
-      }
-
-      return null;
-    })();
-  }
-
-  cachedBench = await loadPromise;
-  return cachedBench;
 }

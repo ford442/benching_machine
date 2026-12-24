@@ -162,10 +162,10 @@
         "name": "WebGPU Dispatch (WASM)",
         "desc": "Emscripten Glue Overhead",
         "color": "#c0392b",
-        "compilation": { "family": "wasm", "toolchain": "emcc→Dawn glue", "backend": "Emscripten/WebGPU", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-s USE_WEBGPU=1"], "postProcess": [], "status": "simulated" },
+        "compilation": { "family": "wasm", "toolchain": "emcc→Dawn glue", "backend": "Emscripten/WebGPU", "language": "C++", "optLevel": "O3", "flags": ["-O3", "--use-port=emdawnwebgpu"], "postProcess": [], "status": "simulated" },
         "tests": [
-          { "name": "Dispatch Overhead (WASM FPS)", "opsPerSec": 45000, "stats": { "mean": 0.11, "deviation": 0.01, "margin": 2 } },
-          { "name": "Command Encoding Ops/Sec (WASM)", "opsPerSec": 54000, "stats": { "mean": 0.09, "deviation": 0.01, "margin": 2 } }
+          { "name": "Dispatch Overhead (FPS)", "opsPerSec": 45000, "stats": { "mean": 0.11, "deviation": 0.01, "margin": 2 } },
+          { "name": "Command Encoding Ops/Sec", "opsPerSec": 54000, "stats": { "mean": 0.09, "deviation": 0.01, "margin": 2 } }
         ]
       }
     ]

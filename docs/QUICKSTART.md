@@ -59,6 +59,21 @@ Each benchmark shows:
 - **Margin**: Relative error percentage
 - **Memory**: Heap usage (for memory benchmarks)
 
+## ⚡ WebGPU Dispatch: JS vs C++/WASM
+
+1. Open the web UI in Chrome or Edge 113+
+2. Click "🎮 GPU Benchmarks"
+3. Open **Compiler Charts → WebGPU Dispatch: JS vs WASM**
+
+The C++ module is committed, so nothing has to be built. To rebuild it, activate Emscripten (version in
+`backend/experiments/webgpu_wasm/emsdk-version.txt`) and run:
+
+```bash
+npm run build:webgpu
+```
+
+Requirements and limitations: [AGENTS.md](../AGENTS.md), section 4.
+
 ## 🔧 Next Steps
 
 1. **Explore the code**: Check `backend/benchmarks/` for JavaScript implementations

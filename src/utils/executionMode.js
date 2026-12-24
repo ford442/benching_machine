@@ -57,6 +57,7 @@ export function describeFailure(error) {
   switch (code) {
     case 'ARTIFACT_MISSING': return artifactMissingReason(error.url ? [error.url] : []);
     case 'NO_ISOLATION': return isolationReason();
+    case 'NO_WEBGPU': return capabilityReason('webgpu');
     case 'NO_LOADER': return REASONS.noLoader;
     default: return `Real run failed (${msg}); fell back to simulation.`;
   }

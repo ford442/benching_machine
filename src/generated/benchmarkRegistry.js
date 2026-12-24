@@ -612,7 +612,7 @@ export const configurations = [
   {
     "id": "webgpu_dispatch_wasm",
     "name": "WebGPU Dispatch (WASM)",
-    "desc": "Real C++ via Emscripten + Dawn (experimental)",
+    "desc": "C++ via Emscripten + Dawn bindings",
     "color": "#c0392b",
     "compilation": {
       "family": "wasm",
@@ -622,14 +622,15 @@ export const configurations = [
       "optLevel": "O3",
       "flags": [
         "-O3",
-        "-s USE_WEBGPU=1"
+        "--use-port=emdawnwebgpu",
+        "--closure=1"
       ],
       "postProcess": [],
-      "status": "experimental"
+      "status": "real"
     },
     "workloads": [
-      "webgpu_dispatch_wasm",
-      "webgpu_command_encoding_wasm"
+      "webgpu_dispatch",
+      "webgpu_command_encoding"
     ],
     "artifacts": [
       "public/wasm/webgpu_bench.js",
@@ -869,49 +870,25 @@ export const workloads = [
   {
     "id": "webgpu_dispatch",
     "testName": "Dispatch Overhead (FPS)",
-    "desc": "Many small dispatches encoded from JS",
+    "desc": "5,000 frames of one uniform write and one 16-workgroup dispatch, until the GPU has finished; 1 op = one frame",
     "node": false,
-    "browser": "public/gpu-benchmark-runner.js",
+    "browser": "public/gpu-benchmark-runner.js, src/utils/webgpuWasmBenchLoader.js",
     "sim": {
-      "base": 200000,
-      "variance": 20000,
-      "scaled": false
+      "base": 20000,
+      "variance": 5000,
+      "scaled": true
     }
   },
   {
     "id": "webgpu_command_encoding",
     "testName": "Command Encoding Ops/Sec",
-    "desc": "Encoding throughput derived from the dispatch run",
+    "desc": "The same run, timing only the CPU-side encode and submit loop; 1 op = one frame",
     "node": false,
-    "browser": "public/gpu-benchmark-runner.js",
+    "browser": "public/gpu-benchmark-runner.js, src/utils/webgpuWasmBenchLoader.js",
     "sim": {
-      "base": 240000,
-      "variance": 24000,
-      "scaled": false
-    }
-  },
-  {
-    "id": "webgpu_dispatch_wasm",
-    "testName": "Dispatch Overhead (WASM FPS)",
-    "desc": "Many small dispatches encoded from C++",
-    "node": false,
-    "browser": "src/utils/webgpuWasmBenchLoader.js",
-    "sim": {
-      "base": 45000,
-      "variance": 5000,
-      "scaled": false
-    }
-  },
-  {
-    "id": "webgpu_command_encoding_wasm",
-    "testName": "Command Encoding Ops/Sec (WASM)",
-    "desc": "Encoding throughput derived from the dispatch run",
-    "node": false,
-    "browser": "src/utils/webgpuWasmBenchLoader.js",
-    "sim": {
-      "base": 54000,
+      "base": 24000,
       "variance": 6000,
-      "scaled": false
+      "scaled": true
     }
   }
 ];
