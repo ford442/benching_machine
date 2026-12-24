@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import './BenchmarkRunner.css';
 import { loadWasmModule } from '../utils/wasmLoader';
-import { loadWebGPUWasmBench } from '../utils/webgpuWasmBenchLoader';
+import { runWebGPUWasmDispatch } from '../utils/webgpuWasmBenchLoader';
 import { runWasmBenchmark, simulateTests } from '../utils/workloads';
 import { shouldUseBackend, runOnBackend } from '../utils/benchApi';
 import { configurations, wasmLoaderConfigs } from '../generated/benchmarkRegistry';
@@ -17,35 +17,6 @@ const calculateScore = (config) => {
 
 // WASM-supported configs (attempt real WASM load before falling back to simulation)
 const wasmConfigs = wasmLoaderConfigs;
-
-async function runWebGPUWasmDispatch() {
-  const numFrames = 5000;
-  const bench = await loadWebGPUWasmBench();
-
-  if (!bench) return null; // caller records why and simulates
-
-  const fps = await bench.runGenerativeShaderOverhead(numFrames);
-  const totalTimeMs = numFrames / (fps / 1000);
-
-  return [
-    {
-      name: 'Dispatch Overhead (WASM FPS)',
-      opsPerSec: fps,
-      stats: { mean: totalTimeMs, deviation: 0, margin: 0 },
-      timeMs: totalTimeMs,
-      source: bench.source || 'real-wasm',
-      executionMode: 'real'
-    },
-    {
-      name: 'Command Encoding Ops/Sec (WASM)',
-      opsPerSec: fps * 1.2,
-      stats: { mean: totalTimeMs / 1.2, deviation: 0, margin: 0 },
-      timeMs: totalTimeMs / 1.2,
-      source: bench.source || 'real-wasm',
-      executionMode: 'real'
-    }
-  ];
-}
 
 const GPU_RUNNER_CONFIGS = ['webgl_compute', 'webgpu_compute', 'webgpu_dispatch'];
 
@@ -90,12 +61,10 @@ async function attemptRealRun(configId) {
     }
   }
 
-  // Real C++/Dawn module from public/wasm, timing runGenerativeShaderOverhead()
+  // Real C++/Dawn module from public/wasm, timing its own dispatch loop
   if (configId === 'webgpu_dispatch_wasm') {
     try {
-      const tests = await runWebGPUWasmDispatch();
-      if (tests) return { tests };
-      return { reason: 'WebGPU WASM module (public/wasm/webgpu_bench.js) was not found or failed to initialise a WebGPU device.' };
+      return { tests: await runWebGPUWasmDispatch() };
     } catch (e) {
       console.warn('Real WebGPU WASM dispatch benchmark failed, falling back to simulation:', e);
       return { reason: describeFailure(e) };
@@ -178,9 +147,9 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
   };
 
   const runGPUBenchmarks = async () => {
-      // similar logic filtered for compute
+      // similar logic filtered for configs that need a GPU API
       setIsRunning(true);
-      const gpuConfigs = configurations.filter(c => c.id.includes('compute'));
+      const gpuConfigs = configurations.filter(c => (c.requires || []).some(r => r === 'webgpu' || r === 'webgl2'));
       let currentResults = gpuConfigs.map(c => ({ ...c, tests: [] }));
        const update = (list) => setBenchmarkData({ timestamp: new Date().toISOString(), configurations: list });
       update(currentResults);

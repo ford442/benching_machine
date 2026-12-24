@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import './CompilerComparisonView.css';
 import { workloads } from '../generated/benchmarkRegistry';
+import { compareDispatch, DISPATCH_JS, DISPATCH_WASM, DISPATCH_TESTS } from '../utils/dispatchComparison';
 import { saveSnapshot, loadSnapshot, diffSnapshots } from '../utils/snapshotManager';
 import ExecutionModeBadge from './ExecutionModeBadge';
 import { MODE_META, getExecutionMode, getFallbackReason, getTestMode } from '../utils/executionMode';
@@ -395,6 +396,49 @@ function ChartHeatmap({ configs }) {
   );
 }
 
+// ── Chart E: WebGPU dispatch overhead, JS vs C++/WASM ────────────────────────
+
+function ChartDispatch({ configs, diff }) {
+  const rows = compareDispatch(configs);
+  if (rows.length === 0) {
+    return <div className="empty-state">Run "🎮 GPU Benchmarks" to compare JS and C++/WASM dispatch overhead.</div>;
+  }
+
+  const testNames = new Set(DISPATCH_TESTS.map(t => t.name));
+  const pair = [[DISPATCH_JS, 'JS'], [DISPATCH_WASM, 'C++/WASM']].map(([id, name]) => {
+    const config = configs.find(c => c.id === id);
+    return { ...config, name, tests: config.tests.filter(t => testNames.has(t.name)) };
+  });
+
+  return (
+    <>
+      <div className="dispatch-summary">
+        {rows.map(r => {
+          const jsFaster = r.ratio >= 1;
+          return (
+            <div key={r.name} className="test-group">
+              <div className="test-group-label">{r.name}</div>
+              <div className="dispatch-ratio">
+                {jsFaster ? 'JS' : 'C++/WASM'} {(jsFaster ? r.ratio : 1 / r.ratio).toFixed(2)}× faster
+              </div>
+              <div className="dispatch-note">
+                {r.jsMicros.toFixed(1)} µs per frame in JS, {r.wasmMicros.toFixed(1)} µs in C++/WASM
+              </div>
+              <div className="dispatch-note">{r.desc}</div>
+              {!r.measured && (
+                <div className="dispatch-note dispatch-warning">
+                  ⚠ Not a measured comparison: at least one side is simulated or unverified.
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <ChartGroupedBars configs={pair} diff={diff} />
+    </>
+  );
+}
+
 // ── Root component ─────────────────────────────────────────────────────────────
 
 const CHARTS = [
@@ -402,6 +446,7 @@ const CHARTS = [
   { id: 'speedup',   label: 'Speedup vs Baseline' },
   { id: 'waterfall', label: 'Pipeline Waterfall' },
   { id: 'heatmap',   label: 'Compiler Heatmap'  },
+  { id: 'dispatch',  label: 'WebGPU Dispatch: JS vs WASM' },
 ];
 
 function CompilerComparisonView({ benchmarkData }) {
@@ -475,6 +520,7 @@ function CompilerComparisonView({ benchmarkData }) {
       {activeChart === 'speedup'   && <div className="chart-section"><div className="chart-title">Speedup vs js_inline (1.0× baseline) — avg across all tests</div><ChartSpeedup configs={configs} diff={diff} /></div>}
       {activeChart === 'waterfall' && <div className="chart-section"><div className="chart-title">Compilation Pipeline Gains — each step's contribution</div><ChartWaterfall configs={configs} /></div>}
       {activeChart === 'heatmap'   && <div className="chart-section"><div className="chart-title">Compiler × Test Heatmap — % of best-in-column per cell</div><ChartHeatmap configs={configs} /></div>}
+      {activeChart === 'dispatch'  && <div className="chart-section"><div className="chart-title">WebGPU Dispatch Overhead — same loop driven from JS and from C++/WASM</div><ChartDispatch configs={configs} diff={diff} /></div>}
     </div>
   );
 }

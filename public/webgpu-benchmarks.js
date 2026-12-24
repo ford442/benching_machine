@@ -467,6 +467,11 @@ class WebGPUBenchmarks {
    * Measures CPU-side overhead of updating uniforms + encoding + submitting
    * WebGPU commands every frame. The actual shader work is trivial.
    * This is a "headless" stress test of the JS ↔ GPU binding layer.
+   *
+   * The C++ counterpart is backend/experiments/webgpu_wasm/main.cpp. Keep the
+   * two loops identical, or the comparison stops being about the bindings.
+   * @returns {{numFrames, encodeMs, totalMs}} encodeMs: CPU time to encode and
+   *          submit all frames; totalMs: the same plus waiting for the GPU.
    */
   async generativeShaderOverheadJS(numFrames = 5000) {
     if (!this.isSupported) throw new Error('WebGPU not supported');
@@ -514,30 +519,44 @@ class WebGPUBenchmarks {
       ],
     });
 
-    const startTime = performance.now();
+    // A validation error means the frames did no work, so the timing is void.
+    let gpuError = null;
+    const onError = (event) => { gpuError = gpuError || event.error; };
+    this.device.addEventListener('uncapturederror', onError);
 
-    for (let frame = 0; frame < numFrames; frame++) {
-      this.device.queue.writeBuffer(timeBuffer, 0, new Float32Array([frame * 0.016]));
+    const encodeAndSubmitFrames = (count) => {
+      for (let frame = 0; frame < count; frame++) {
+        this.device.queue.writeBuffer(timeBuffer, 0, new Float32Array([frame * 0.016]));
 
-      const commandEncoder = this.device.createCommandEncoder();
-      const passEncoder = commandEncoder.beginComputePass();
-      passEncoder.setPipeline(pipeline);
-      passEncoder.setBindGroup(0, bindGroup);
-      passEncoder.dispatchWorkgroups(1024 / 64);
-      passEncoder.end();
+        const commandEncoder = this.device.createCommandEncoder();
+        const passEncoder = commandEncoder.beginComputePass();
+        passEncoder.setPipeline(pipeline);
+        passEncoder.setBindGroup(0, bindGroup);
+        passEncoder.dispatchWorkgroups(1024 / 64);
+        passEncoder.end();
 
-      this.device.queue.submit([commandEncoder.finish()]);
+        this.device.queue.submit([commandEncoder.finish()]);
+      }
+    };
+
+    try {
+      // Untimed: absorbs pipeline compilation.
+      encodeAndSubmitFrames(100);
+      await this.device.queue.onSubmittedWorkDone();
+
+      const startTime = performance.now();
+      encodeAndSubmitFrames(numFrames);
+      const encodeMs = performance.now() - startTime;
+      await this.device.queue.onSubmittedWorkDone();
+      const totalMs = performance.now() - startTime;
+
+      if (gpuError) throw new Error(`WebGPU error during dispatch run: ${gpuError.message}`);
+      return { numFrames, encodeMs, totalMs };
+    } finally {
+      this.device.removeEventListener('uncapturederror', onError);
+      outputBuffer.destroy();
+      timeBuffer.destroy();
     }
-
-    await this.device.queue.onSubmittedWorkDone();
-
-    const totalTime = performance.now() - startTime;
-    const fps = (numFrames / totalTime) * 1000;
-
-    outputBuffer.destroy();
-    timeBuffer.destroy();
-
-    return fps;
   }
 
   /**

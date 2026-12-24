@@ -105,10 +105,10 @@
       "compilation": { "family": "gpu", "toolchain": "WGSL→GPU driver", "backend": "GPU (compute shader)", "language": "WGSL", "optLevel": "driver", "flags": [], "postProcess": [], "status": "real" },
       "multiplier": 10.0,
       "workloads": ["webgpu_dispatch", "webgpu_command_encoding"], "requires": ["webgpu"] },
-    { "id": "webgpu_dispatch_wasm", "name": "WebGPU Dispatch (WASM)", "desc": "Real C++ via Emscripten + Dawn (experimental)", "color": "#c0392b",
-      "compilation": { "family": "wasm", "toolchain": "emcc→Dawn glue", "backend": "Emscripten/WebGPU", "language": "C++", "optLevel": "O3", "flags": ["-O3", "-s USE_WEBGPU=1"], "postProcess": [], "status": "experimental" },
+    { "id": "webgpu_dispatch_wasm", "name": "WebGPU Dispatch (WASM)", "desc": "C++ via Emscripten + Dawn bindings", "color": "#c0392b",
+      "compilation": { "family": "wasm", "toolchain": "emcc→Dawn glue", "backend": "Emscripten/WebGPU", "language": "C++", "optLevel": "O3", "flags": ["-O3", "--use-port=emdawnwebgpu", "--closure=1"], "postProcess": [], "status": "real" },
       "multiplier": 2.5,
-      "workloads": ["webgpu_dispatch_wasm", "webgpu_command_encoding_wasm"], "artifacts": ["public/wasm/webgpu_bench.js", "public/wasm/webgpu_bench.wasm"], "requires": ["webgpu"] }
+      "workloads": ["webgpu_dispatch", "webgpu_command_encoding"], "artifacts": ["public/wasm/webgpu_bench.js", "public/wasm/webgpu_bench.wasm"], "requires": ["webgpu"] }
   ],
 
   "workloads": [
@@ -127,10 +127,8 @@
     {"id": "webgpu_physics", "testName": "Physics Simulation", "desc": "Compute-shader particles, 10,000 x 10 steps", "node": false, "browser": "public/webgpu-benchmarks.js", "sim": {"base": 150000, "variance": 10000, "scaled": false}},
     {"id": "webgpu_image", "testName": "Image Processing", "desc": "512x512 compute-shader convolution", "node": false, "browser": "public/webgpu-benchmarks.js", "sim": {"base": 150000, "variance": 10000, "scaled": false}},
     {"id": "webgpu_ray_marching", "testName": "Ray Marching", "desc": "256x256 compute-shader ray marching", "node": false, "browser": "public/webgpu-benchmarks.js", "sim": {"base": 150000, "variance": 10000, "scaled": false}},
-    {"id": "webgpu_dispatch", "testName": "Dispatch Overhead (FPS)", "desc": "Many small dispatches encoded from JS", "node": false, "browser": "public/gpu-benchmark-runner.js", "sim": {"base": 200000, "variance": 20000, "scaled": false}},
-    {"id": "webgpu_command_encoding", "testName": "Command Encoding Ops/Sec", "desc": "Encoding throughput derived from the dispatch run", "node": false, "browser": "public/gpu-benchmark-runner.js", "sim": {"base": 240000, "variance": 24000, "scaled": false}},
-    {"id": "webgpu_dispatch_wasm", "testName": "Dispatch Overhead (WASM FPS)", "desc": "Many small dispatches encoded from C++", "node": false, "browser": "src/utils/webgpuWasmBenchLoader.js", "sim": {"base": 45000, "variance": 5000, "scaled": false}},
-    {"id": "webgpu_command_encoding_wasm", "testName": "Command Encoding Ops/Sec (WASM)", "desc": "Encoding throughput derived from the dispatch run", "node": false, "browser": "src/utils/webgpuWasmBenchLoader.js", "sim": {"base": 54000, "variance": 6000, "scaled": false}}
+    {"id": "webgpu_dispatch", "testName": "Dispatch Overhead (FPS)", "desc": "5,000 frames of one uniform write and one 16-workgroup dispatch, until the GPU has finished; 1 op = one frame", "node": false, "browser": "public/gpu-benchmark-runner.js, src/utils/webgpuWasmBenchLoader.js", "sim": {"base": 20000, "variance": 5000, "scaled": true}},
+    {"id": "webgpu_command_encoding", "testName": "Command Encoding Ops/Sec", "desc": "The same run, timing only the CPU-side encode and submit loop; 1 op = one frame", "node": false, "browser": "public/gpu-benchmark-runner.js, src/utils/webgpuWasmBenchLoader.js", "sim": {"base": 24000, "variance": 6000, "scaled": true}}
   ],
 
   "wasmLoaderConfigs": [

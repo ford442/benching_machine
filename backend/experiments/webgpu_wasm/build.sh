@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build the experimental Emscripten WebGPU dispatch-overhead benchmark.
+# Build the WebGPU dispatch-overhead benchmark (C++ side) into public/wasm/.
 #
-# Emscripten WebGPU support is still maturing. This uses the browser WebGPU
-# bridge exposed by `-s USE_WEBGPU=1` and exports a small C ABI for JavaScript.
+# Needs Emscripten 4.0.10+ for the `emdawnwebgpu` port, which is downloaded and
+# cached on first use. The committed artifacts are built with the version in
+# emsdk-version.txt; CI rebuilds with it and fails if they differ.
+
+cd "$(dirname "${BASH_SOURCE[0]}")"
 
 if [ -f "../../../emsdk/emsdk_env.sh" ]; then
     source "../../../emsdk/emsdk_env.sh"
@@ -18,21 +21,26 @@ OUT_DIR="../../../public/wasm"
 OUT_NAME="webgpu_bench"
 OPT_LEVEL="${OPT_LEVEL:--O3}"
 
+if ! command -v em++ >/dev/null 2>&1; then
+    echo "[webgpu_wasm] em++ not found, skipping. Install Emscripten $(cat emsdk-version.txt): https://emscripten.org/docs/getting_started/downloads.html"
+    exit 0
+fi
+
 mkdir -p "$OUT_DIR"
 
 echo "Building WebGPU WASM benchmark with ${OPT_LEVEL}..."
 
-emcc main.cpp -o "${OUT_DIR}/${OUT_NAME}.js" \
-  -std=c++17 \
+em++ main.cpp -o "${OUT_DIR}/${OUT_NAME}.js" \
+  -std=c++20 \
   "${OPT_LEVEL}" \
-  -s USE_WEBGPU=1 \
-  -s WASM=1 \
+  --use-port=emdawnwebgpu \
+  --closure=1 \
   -s MODULARIZE=1 \
   -s EXPORT_NAME=createWebGPUWasmBenchmark \
   -s ENVIRONMENT=web \
   -s ALLOW_MEMORY_GROWTH=1 \
-  -s "EXPORTED_FUNCTIONS=['_initializeWebGPUDevice','_isWebGPUDeviceReady','_hasWebGPUDeviceFailed','_runGenerativeShaderOverhead']" \
-  -s "EXPORTED_RUNTIME_METHODS=['ccall','cwrap']"
+  --no-entry \
+  -s "EXPORTED_RUNTIME_METHODS=['ccall']"
 
 echo "Build complete:"
 echo "  ${OUT_DIR}/${OUT_NAME}.js"

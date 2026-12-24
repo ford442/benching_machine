@@ -30,3 +30,52 @@ jobs:
         run: node backend/cli.js run --config js_inline,js_wasm_std,wasm_emcc,wasm_as,wasm_simd
       - name: Artifact vs status report
         run: node scripts/check-artifacts.js --warn
+
+  # Rebuilds the C++ WebGPU dispatch benchmark, then runs it in a browser.
+  webgpu-wasm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Cache Emscripten
+        uses: actions/cache@v4
+        with:
+          path: ~/emsdk
+          key: emsdk-${{ runner.os }}-${{ hashFiles('backend/experiments/webgpu_wasm/emsdk-version.txt', 'backend/experiments/webgpu_wasm/build.sh') }}
+      - name: Install Emscripten
+        run: |
+          version=$(cat backend/experiments/webgpu_wasm/emsdk-version.txt)
+          [ -d ~/emsdk/upstream ] || {
+            git clone --depth 1 https://github.com/emscripten-core/emsdk ~/emsdk
+            ~/emsdk/emsdk install "$version"
+            rm -rf ~/emsdk/downloads
+          }
+          ~/emsdk/emsdk activate "$version"
+      - name: Build
+        run: |
+          source ~/emsdk/emsdk_env.sh
+          npm run build:webgpu
+      - uses: actions/upload-artifact@v4
+        with:
+          name: webgpu-bench
+          path: public/wasm/webgpu_bench.*
+      - name: Committed artifacts match the source
+        run: |
+          git diff --exit-code --stat -- public/wasm || {
+            echo "::error::public/wasm/webgpu_bench.* is stale. Run npm run build:webgpu with the pinned Emscripten and commit, or commit the webgpu-bench artifact of this run."
+            exit 1
+          }
+      - run: npm ci
+      - run: npm run build
+        env:
+          CI: false
+      - name: Run both dispatch racks in Chrome (software WebGPU)
+        run: |
+          npm install --no-save playwright-core
+          node scripts/smoke-webgpu-dispatch.js
+        env:
+          CHROME_CHANNEL: chrome

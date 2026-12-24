@@ -21,6 +21,7 @@ benching_machine/
 ├── scripts/
 │   ├── generate-benchmark-config.js  # Generates configs.generated.js + benchmarkRegistry.js
 │   ├── generate-status-doc.js        # Regenerates the table in BENCHMARKS_STATUS.md (--check in CI)
+│   ├── smoke-webgpu-dispatch.js      # Runs both WebGPU dispatch racks in headless Chrome (CI)
 │   ├── check-artifacts.js            # Declared artifacts vs registry status
 │   └── lib/status.js                 # Shared "effective status" rule for the two scripts above
 ├── backend/
@@ -39,6 +40,7 @@ benching_machine/
 │       ├── emcc_scalar/        # Scalar C baseline (no threads/SIMD/OpenMP)
 │       ├── physics/            # AssemblyScript + wasm-opt + WasmEdge AOT
 │       ├── swarm/              # Emscripten C++ with OpenMP/Pthreads
+│       ├── webgpu_wasm/        # C++ WebGPU dispatch overhead (emdawnwebgpu)
 │       └── benchmark1/         # Misc GPU dispatch experiments
 ├── src/
 │   ├── App.js                  # React root, state management
@@ -57,6 +59,8 @@ benching_machine/
 │       ├── workloads.js        # Browser runner + simulator for the shared workload registry
 │       ├── benchApi.js         # Optional bench server client (REACT_APP_USE_BACKEND=true)
 │       ├── wasmLoader.js       # Dynamic WASM module loader (throws typed LoaderError)
+│       ├── webgpuWasmBenchLoader.js  # Loads + drives the C++ WebGPU dispatch module
+│       ├── dispatchComparison.js     # JS vs C++ rows for the dispatch chart
 │       ├── wasmStartup.js      # Compile + instantiate target for js_wasm_std
 │       ├── artifactProbe.js    # Startup HEAD-check of registry artifacts + browser capability probe
 │       ├── executionMode.js    # executionMode / fallbackReason helpers (tagging, summaries, stats)
@@ -123,6 +127,9 @@ npm run build:omp
 # AssemblyScript → WASM (produces public/benchmarks/physics/)
 npm run build:physics
 
+# C++ → WASM WebGPU dispatch benchmark (produces public/wasm/webgpu_bench.*)
+npm run build:webgpu
+
 # C++ → WASM via Cheerp (requires Cheerp toolchain installed)
 npm run build:cheerp
 ```
@@ -133,7 +140,7 @@ npm run build:cheerp
 |------|---------|---------|
 | Rust + Cargo | wasm_rust | https://rustup.rs |
 | wasm-pack | wasm_rust | `npm install -g wasm-pack` |
-| Emscripten (emcc) | wasm_emcc, wasm_simd, wasm_threads, wasm_openmp, wasm_max | https://emscripten.org/docs/getting_started/downloads.html |
+| Emscripten (emcc) | wasm_emcc, wasm_simd, wasm_threads, wasm_openmp, wasm_max, webgpu_dispatch_wasm (4.0.10+; pinned in `backend/experiments/webgpu_wasm/emsdk-version.txt`) | https://emscripten.org/docs/getting_started/downloads.html |
 | AssemblyScript (asc) | wasm_as | `npm install -g assemblyscript` |
 | wasm-opt | wasm_as (opt stage) | ships with binaryen — `npm install -g binaryen` |
 | WasmEdge | wasm_as (AOT stage) | https://wasmedge.org/docs/start/install |
@@ -239,6 +246,7 @@ Toggle buttons are rendered in the view controls header.
 | **Speedup** | All compilers normalized to `js_inline = 1.0×`, sorted descending |
 | **Pipeline Waterfall** | AssemblyScript: Base → wasm-opt → WasmEdge AOT step gains |
 | **Heatmap** | Compiler × test grid, color = % of best-in-column |
+| **WebGPU Dispatch** | `webgpu_dispatch` (JS) vs `webgpu_dispatch_wasm` (C++): ratio and µs per frame for each shared test |
 
 ---
 
@@ -267,7 +275,7 @@ Use **Save Results** / **Compare to Saved** buttons in BenchmarkRunner to track 
 
 Output locations (all consumed by the loaders): physics → `public/benchmarks/physics/`, emcc → `public/benchmarks/emcc/`, rust → `public/benchmarks/rust/`, cheerp → `public/benchmarks/cheerp/`, swarm/webgpu → `public/wasm/`.
 
-Committed vs built: small WASM artifacts (`public/benchmarks/physics/`, `public/benchmarks/emcc/`, `public/wasm/swarm.*`) are committed. Large rack images (7–8 MB each) are *not* committed in `public/design/`; they are copied from `design/`. Rust, Cheerp and WebGPU artifacts are built locally or in CI and not committed.
+Committed vs built: small WASM artifacts (`public/benchmarks/physics/`, `public/benchmarks/emcc/`, `public/wasm/swarm.*`, `public/wasm/webgpu_bench.*`) are committed. Large rack images (7–8 MB each) are *not* committed in `public/design/`; they are copied from `design/`. Rust and Cheerp artifacts are built locally and not committed. CI rebuilds `webgpu_bench.*` and fails if the committed copy differs.
 
 ---
 
@@ -288,6 +296,7 @@ Results without the field (old snapshots/baselines) display as "Unverified". Sum
 | wasm_as (physics) | Partial | Base run is real (artifact committed); wasm-opt / AOT bars are derived ×1.3 / ×2.0 |
 | js_inline / js_external / js_bigint | Simulated in web, real in CLI | `run --config` executes the JS kernels in Node |
 | webgl_compute / webgpu_compute | Real (web only) | Requires browser with WebGL2/WebGPU |
+| webgpu_dispatch / webgpu_dispatch_wasm | Real (web only) | Same loop from JS and C++; artifact committed, rebuild with `npm run build:webgpu` |
 | wasm_cheerp | Simulated | Needs Cheerp toolchain installed |
 | other js_* | Simulated (multipliers) | Toolchain output is not built yet |
 | GPU (CLI) | Simulated | Node has no GPU context |

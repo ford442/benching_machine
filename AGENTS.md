@@ -39,39 +39,42 @@ Currently, we have a "Spawning Phase" implemented:
 ## 4. Educational Benchmark: WebGPU Dispatch Overhead (JS vs WASM)
 **Location**: `public/webgpu-benchmarks.js`, `public/gpu-benchmark-runner.js`, `src/components/BenchmarkRunner.js`
 
-This benchmark measures *CPU-side* binding + command submission overhead, not shader execution time. It highlights a counter-intuitive truth in modern web GPU programming: **direct JavaScript can outperform WASM for WebGPU work** because Emscripten's glue layer adds JS↔WASM marshalling cost on every `queue.writeBuffer`, `createCommandEncoder`, and `submit` call.
+This benchmark asks what it costs to drive WebGPU from C++/WASM instead of from JavaScript. Both racks run the same loop: 5,000 frames, each writing a `time` uniform, encoding one compute pass (16 workgroups over a 1,024-float buffer) and submitting it. The shader is trivial, so API traffic dominates.
 
-- **JS Rack (`webgpu_dispatch`)**: Runs 5,000 frames of trivial compute, stressing the JS↔GPU binding layer directly. Returns dual metrics: "Dispatch Overhead (FPS)" and "Command Encoding Ops/Sec".
-- **WASM Rack (`webgpu_dispatch_wasm`)**: Attempts to load a real Emscripten/Dawn C++ build, then falls back to simulation when the artifact is unavailable or WebGPU initialization fails. Represents what happens when the same dispatch loop is compiled to C++ and driven through Emscripten's WebGPU C++ bindings — the glue overhead typically drops throughput by 3-5×.
+- **JS Rack (`webgpu_dispatch`)**: calls the browser API directly (`generativeShaderOverheadJS()` in `public/webgpu-benchmarks.js`).
+- **WASM Rack (`webgpu_dispatch_wasm`)**: the same loop in C++, through Emscripten's `emdawnwebgpu` bindings (`backend/experiments/webgpu_wasm/main.cpp`, driven by `src/utils/webgpuWasmBenchLoader.js`).
 
-### Real Emscripten Implementation
-**Location**: `backend/experiments/webgpu_wasm`, `src/utils/webgpuWasmBenchLoader.js`
+Both report the same two tests, taken from one run after an untimed 100-frame warm-up:
 
-Current status is experimental. The C++ implementation uses Emscripten WebGPU (`-s USE_WEBGPU=1`) and Dawn-style `wgpu::` APIs to run the same small generative compute workload as the JS rack: each frame writes a `time` uniform, creates a command encoder, dispatches 16 workgroups over a 1,024-float storage buffer, and submits the command buffer.
+- **Dispatch Overhead (FPS)**: until the GPU has finished everything.
+- **Command Encoding Ops/Sec**: only the CPU-side encode + submit loop. This is where binding overhead shows.
 
-Build it with:
+Compare them in **Compiler Charts → WebGPU Dispatch: JS vs WASM**. Keep the two loops identical when editing either one.
+
+### Build and test
+
+The artifacts (`public/wasm/webgpu_bench.{js,wasm}`) are committed. After changing `main.cpp` or `build.sh`:
 
 ```bash
-cd backend/experiments/webgpu_wasm
-./build.sh
+npm run build:webgpu
+npm run build && node scripts/smoke-webgpu-dispatch.js   # needs playwright-core
 ```
 
-This produces:
+CI rebuilds them with the pinned Emscripten, fails if the committed files differ, and runs both racks in Chrome on SwiftShader (software WebGPU).
 
-```text
-public/wasm/webgpu_bench.js
-public/wasm/webgpu_bench.wasm
-```
+Browser and toolchain requirements:
+
+- Chrome or Edge 113+ (Windows, macOS, ChromeOS), Chrome 121+ on Android. Linux Chrome may need
+  `--enable-unsafe-webgpu --enable-features=Vulkan`. Other browsers work if `navigator.gpu.requestAdapter()` succeeds,
+  but only Chromium is tested. The page must be served from localhost or HTTPS.
+- Emscripten 4.0.10+ to rebuild. The committed files use the version in `backend/experiments/webgpu_wasm/emsdk-version.txt`.
 
 Known limitations:
-- Device creation is asynchronous, so the React loader must wait for `isWebGPUDeviceReady()` before calling `runGenerativeShaderOverhead(5000)`.
-- Emscripten's WebGPU support and Dawn wrapper surface are still moving targets; browser, Emscripten, and Chrome version differences can affect build success and runtime behavior.
-- The benchmark intentionally measures CPU-side API traffic, not shader execution throughput. Most measured overhead is expected around `queue.WriteBuffer`, command encoder/pass creation, and `queue.Submit`.
-- WebGPU may be unavailable on the user's browser/GPU, or the compiled artifacts may simply not exist in `public/wasm/`.
+- `-s USE_WEBGPU=1` was removed from Emscripten; `--use-port=emdawnwebgpu` replaces it with an incompatible `webgpu.h`. `webgpu_cpp.h` is not a stable API, so an Emscripten upgrade can require source changes.
+- WebGPU callbacks arrive from the browser event loop. C++ cannot wait for one synchronously, so the module exposes start + poll functions instead of a blocking call (ASYNCIFY would add overhead to the thing being measured).
+- Without WebGPU, or if loading or device creation fails (3 attempts, 5 s each), the rack falls back to registry-multiplier numbers tagged `simulated`, with the cause in `fallbackReason`.
 
-The simulated version remains as a fallback so the rack is still visible in demos, CI builds, and local checkouts where Emscripten is not installed or WebGPU is disabled. Treat simulated numbers as educational placeholders; treat real Emscripten numbers as experimental browser/runtime measurements.
-
-**Key Lesson**: WASM is unbeatable for number-crunching, but for *API-heavy* GPU workloads (frequent small dispatches), staying in JS avoids the cross-boundary tax.
+**What it shows**: earlier versions of this document claimed the glue costs 3-5×. That came from simulated numbers. Measured on SwiftShader in headless Chrome 159, JS and C++ were within about 25% of each other, and the lead changed between runs. Measure on real hardware before drawing a conclusion. The simulated fallback still assumes a 4× gap, so never read a result from it.
 
 ## 5. Known Limitations & Research Areas
 - **Browser Limits**: Chrome typically limits active WebGL/WebGPU contexts (often ~16). A Swarm > 16 agents may fail.

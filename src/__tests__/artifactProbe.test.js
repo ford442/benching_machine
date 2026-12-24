@@ -96,6 +96,12 @@ describe('registry declarations', () => {
   test('every real WASM config has a loader and an artifact', () => {
     const real = registry.configurations.filter((c) => c.compilation.family === 'wasm' && c.compilation.status === 'real');
     real.forEach((c) => {
+      if (c.id === 'webgpu_dispatch_wasm') { // has its own loader
+        const own = fs.readFileSync(path.resolve(__dirname, '../utils/webgpuWasmBenchLoader.js'), 'utf8');
+        expect(c.artifacts).toHaveLength(2);
+        c.artifacts.forEach((a) => expect(own).toContain(`'${a}'`));
+        return;
+      }
       expect(registry.wasmLoaderConfigs).toContain(c.id);
       const loader = fs.readFileSync(path.resolve(__dirname, '../utils/wasmLoader.js'), 'utf8');
       expect(loader).toContain(`case '${c.id}':`);

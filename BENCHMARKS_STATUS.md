@@ -4,7 +4,7 @@ This is the **single authoritative** status document (the former `docs/BENCHMARK
 It records which benchmarks run **real** code and which are **simulated** (ops/sec generated from a registry multiplier).
 
 > **Rule:** a config is labelled **Real** only if its registry status is `real` *and* every build artifact it declares
-> exists in the repository. Nothing in CI builds WASM artifacts yet, so a missing artifact means the config is simulated.
+> exists in the repository. CI rebuilds only the WebGPU dispatch module (to check the committed copy), so any other missing artifact means the config is simulated.
 
 ## Summary by Config
 
@@ -15,7 +15,7 @@ and fails if this table is stale.
 <!-- BEGIN GENERATED STATUS TABLE (npm run status:generate) -->
 <!-- Do not edit by hand: regenerated from shared/benchmark-registry.json. CI fails if stale. -->
 
-**10 of 24 configs** can run real code in the web UI from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records `executionMode` and `fallbackReason` (see below).
+**11 of 24 configs** can run real code in the web UI from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records `executionMode` and `fallbackReason` (see below).
 
 | Config ID | Name | Family | Registry status | Artifacts | Web UI status | Needs at runtime | CLI / API (Node) |
 |-----------|------|--------|-----------------|-----------|---------------|------------------|------------------|
@@ -42,7 +42,7 @@ and fails if this table is stale.
 | `webgl_compute` | WebGL Compute | gpu | real | — | ✅ Real | WebGL2 | ⚠️ Simulated |
 | `webgpu_compute` | WebGPU Compute | gpu | real | — | ✅ Real | WebGPU | ⚠️ Simulated |
 | `webgpu_dispatch` | WebGPU Dispatch Overhead | gpu | real | — | ✅ Real | WebGPU | ⚠️ Simulated |
-| `webgpu_dispatch_wasm` | WebGPU Dispatch (WASM) | wasm | experimental | ✗ missing: `public/wasm/webgpu_bench.js`, `public/wasm/webgpu_bench.wasm` | ⚠️ Simulated (artifact not in repo) | WebGPU | ⚠️ Simulated |
+| `webgpu_dispatch_wasm` | WebGPU Dispatch (WASM) | wasm | real | ✓ in repo | ✅ Real | WebGPU | ⚠️ Simulated |
 
 ### Why some configs have no real build
 
@@ -71,10 +71,8 @@ Test names and parameters are shared by the web UI, `cli.js run --config` and `/
 | `webgpu_physics` | Physics Simulation | Compute-shader particles, 10,000 x 10 steps | 🌐 Browser only | — | `public/webgpu-benchmarks.js` |
 | `webgpu_image` | Image Processing | 512x512 compute-shader convolution | 🌐 Browser only | — | `public/webgpu-benchmarks.js` |
 | `webgpu_ray_marching` | Ray Marching | 256x256 compute-shader ray marching | 🌐 Browser only | — | `public/webgpu-benchmarks.js` |
-| `webgpu_dispatch` | Dispatch Overhead (FPS) | Many small dispatches encoded from JS | 🌐 Browser only | — | `public/gpu-benchmark-runner.js` |
-| `webgpu_command_encoding` | Command Encoding Ops/Sec | Encoding throughput derived from the dispatch run | 🌐 Browser only | — | `public/gpu-benchmark-runner.js` |
-| `webgpu_dispatch_wasm` | Dispatch Overhead (WASM FPS) | Many small dispatches encoded from C++ | 🌐 Browser only | — | `src/utils/webgpuWasmBenchLoader.js` |
-| `webgpu_command_encoding_wasm` | Command Encoding Ops/Sec (WASM) | Encoding throughput derived from the dispatch run | 🌐 Browser only | — | `src/utils/webgpuWasmBenchLoader.js` |
+| `webgpu_dispatch` | Dispatch Overhead (FPS) | 5,000 frames of one uniform write and one 16-workgroup dispatch, until the GPU has finished; 1 op = one frame | 🌐 Browser only | — | `public/gpu-benchmark-runner.js, src/utils/webgpuWasmBenchLoader.js` |
+| `webgpu_command_encoding` | Command Encoding Ops/Sec | The same run, timing only the CPU-side encode and submit loop; 1 op = one frame | 🌐 Browser only | — | `public/gpu-benchmark-runner.js, src/utils/webgpuWasmBenchLoader.js` |
 
 <!-- END GENERATED STATUS TABLE -->
 
@@ -139,6 +137,9 @@ npm run build:emcc
 # Emscripten: OpenMP + Threads (wasm_openmp, wasm_max)
 npm run build:omp
 
+# Emscripten: WebGPU dispatch overhead (webgpu_dispatch_wasm), Emscripten 4.0.10+
+npm run build:webgpu
+
 # All WASM at once
 npm run build:all-wasm
 
@@ -154,6 +155,7 @@ GPU benchmarks **only run in the browser**. `run --config` returns tagged, fixed
 |--------|-------|--------|-------|
 | `webgl_compute` | ✓ | ✗ | Works in all modern browsers |
 | `webgpu_compute` | ✗ | ✓ | Chrome/Edge 113+; requires COOP/COEP headers |
+| `webgpu_dispatch` / `webgpu_dispatch_wasm` | ✗ | ✓ | Same loop from JS and from C++; see `AGENTS.md` section 4 |
 
 ### Running GPU Tests
 

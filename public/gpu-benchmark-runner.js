@@ -134,19 +134,19 @@ class GPUBenchmarkRunner {
         }];
       }
 
-      const fps = await this.webgpuBenchmarks.generativeShaderOverheadJS(5000);
-      const totalTimeMs = 5000 / (fps / 1000);
-      // Educational dual-metric: raw dispatch FPS vs derived encoding throughput
+      const { numFrames, encodeMs, totalMs } = await this.webgpuBenchmarks.generativeShaderOverheadJS(5000);
+      // Two measurements of one run, with the same names as the C++ rack:
+      // everything including the GPU, and the CPU-side encode/submit loop alone.
       return [
         {
           name: 'Dispatch Overhead (FPS)',
-          opsPerSec: fps,
-          timeMs: totalTimeMs
+          opsPerSec: (numFrames * 1000) / totalMs,
+          timeMs: totalMs
         },
         {
           name: 'Command Encoding Ops/Sec',
-          opsPerSec: fps * 1.2,
-          timeMs: totalTimeMs / 1.2
+          opsPerSec: (numFrames * 1000) / encodeMs,
+          timeMs: encodeMs
         }
       ];
     } catch (error) {
