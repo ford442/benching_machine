@@ -34,6 +34,7 @@ function inRepo(relPath) {
 const CAPABILITY_LABELS = {
   webgpu: 'WebGPU',
   webgl2: 'WebGL2',
+  memory64: 'Memory64',
   crossOriginIsolation: 'COOP/COEP isolation',
 };
 
@@ -42,7 +43,8 @@ function evaluate(cfg) {
   const artifacts = cfg.artifacts || [];
   const missing = artifacts.filter((p) => !inRepo(p));
   let effective;
-  if (registryStatus === 'simulated') effective = 'Simulated';
+  if (cfg.hidden) effective = 'Hidden (no real build)';
+  else if (registryStatus === 'simulated') effective = 'Simulated';
   else if (missing.length) effective = 'Simulated (artifact not in repo)';
   else effective = registryStatus === 'real' ? 'Real' : 'Experimental';
   // CLI / bench server: needs a nodeTarget and its artifacts, but no browser API.
@@ -61,6 +63,7 @@ function evaluate(cfg) {
     missing,
     requires: (cfg.requires || []).map((r) => CAPABILITY_LABELS[r] || r),
     effective,
+    hidden: !!cfg.hidden,
     // A "real" label the repo cannot back up.
     violation: registryStatus === 'real' && missing.length > 0,
   };

@@ -11,13 +11,16 @@
     "copy:assets": "node scripts/copy-assets.js",
     "preweb": "npm run copy:assets",
     "web": "react-scripts start",
-    "prebuild": "npm run copy:assets",
+    "prebuild": "npm run copy:assets && npm run build:js",
+    "postbuild": "node scripts/verify-artifacts.js build",
+    "deploy": "npm run build && python3 deploy.py",
+    "build:js": "node scripts/build-js.js",
     "build": "react-scripts build",
     "build:physics": "cd backend/experiments/physics && ./build-asc.sh && ./build-wasm-opt.sh && ./build-wasmedge-aot.sh",
     "build:omp": "cd backend/experiments/swarm && ./build.sh",
     "build:emcc": "cd backend/experiments/emcc_scalar && ./build.sh",
     "build:webgpu": "cd backend/experiments/webgpu_wasm && ./build.sh",
-    "build:all-wasm": "npm run build:physics && npm run build:emcc && npm run build:omp && npm run build:rust && npm run build:cheerp && npm run build:webgpu && npm run copy:assets",
+    "build:all-wasm": "npm run build:js && npm run build:physics && npm run build:emcc && npm run build:omp && npm run build:rust && npm run build:cheerp && npm run build:webgpu && npm run copy:assets",
     "build:rust": "cd backend/benchmarks/rust && ./build.sh",
     "build:cheerp": "cd backend/benchmarks/cheerp && ./build.sh",
     "config:generate": "node scripts/generate-benchmark-config.js",
@@ -50,9 +53,14 @@
     "react-scripts": "5.0.1"
   },
   "devDependencies": {
+    "@swc/core": "^1.16.32",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
-    "assemblyscript": "^0.28.9"
+    "assemblyscript": "^0.28.9",
+    "esbuild": "^0.28.2",
+    "google-closure-compiler": "^20261216.0.0",
+    "terser": "^5.51.4",
+    "typescript": "^4.9.5"
   },
   "overrides": {
     "assemblyscript": {

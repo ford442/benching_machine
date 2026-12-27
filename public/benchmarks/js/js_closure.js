@@ -1,0 +1,2 @@
+(function(){function g(a){return a<=1?a:g(a-1)+g(a-2)}function l(a){if(a<=1)return!1;if(a<=3)return!0;if(a%2===0||a%3===0)return!1;for(let b=5;b*b<=a;b+=6)if(a%b===0||a%(b+2)===0)return!1;return!0}globalThis.__benchKernels={fibonacci:g,count_primes:function(a){var b=0;for(let d=0;d<a;d++)l(d)&&b++;return b},matrix_multiply:a=>{var b=Float64Array,d=[],h=[];for(var c=0;c<a;c++)d.push((new b(a)).fill(1)),h.push((new b(a)).fill(2));b=new b(a*a);for(c=0;c<a;c++)for(let e=0;e<a;e++){let k=0;for(let f=0;f<
+a;f++)k+=d[c][f]*h[f][e];b[c*a+e]=k}return b}}})();

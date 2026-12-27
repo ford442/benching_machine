@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react';
+import { withoutHidden } from '../utils/racks';
 
 const STORAGE_KEY = 'benching_machine_live_data';
 
@@ -6,7 +7,7 @@ function loadInitial() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
-    return JSON.parse(raw);
+    return withoutHidden(JSON.parse(raw));
   } catch {
     return null;
   }

@@ -22,12 +22,12 @@ function artifactCell(r) {
 
 // Targets that implement each workload in Node (see backend/benchmarks/workloads).
 const TARGET_WORKLOADS = {
-  js: ['fibonacci', 'prime_check', 'matrix_multiply'],
-  js_bigint: ['fibonacci', 'prime_check', 'matrix_multiply'],
+  js_build: ['fibonacci', 'prime_check', 'matrix_multiply'],
   assemblyscript: ['fibonacci', 'matrix_multiply'],
-  rust: ['fibonacci', 'matrix_multiply'],
-  swarm: ['physics_sim'],
-  emcc: ['fibonacci', 'prime_check', 'matrix_multiply'],
+  rust: ['fibonacci', 'prime_check', 'matrix_multiply'],
+  cheerp: ['fibonacci', 'prime_check', 'matrix_multiply'],
+  swarm: ['fibonacci', 'prime_check', 'matrix_multiply', 'physics_sim'],
+  emcc: ['fibonacci', 'prime_check', 'matrix_multiply', 'physics_sim'],
   wasm_startup: ['wasm_startup'],
 };
 
@@ -41,11 +41,12 @@ function nodeConfigs(w) {
 function renderTable() {
   const rows = evaluateAll();
   const real = rows.filter((r) => r.effective === 'Real').length;
+  const hidden = rows.filter((r) => r.hidden).length;
   const lines = [
     BEGIN,
     '<!-- Do not edit by hand: regenerated from shared/benchmark-registry.json. CI fails if stale. -->',
     '',
-    `**${real} of ${rows.length} configs** can run real code in the web UI from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). The rest are simulated (registry multiplier) until their artifact is built and committed. A run can still fall back at runtime; each result records \`executionMode\` and \`fallbackReason\` (see below).`,
+    `**${real} of ${rows.length - hidden} racks** can run real code in the web UI from a stock checkout (artifact present; browser requirements permitting — see "Needs at runtime"). Any others are simulated (registry multiplier) until their artifact is built and committed. ${hidden} config(s) with no real build are hidden from the web UI. A run can still fall back at runtime; each result records \`executionMode\` and \`fallbackReason\` (see below).`,
     '',
     '| Config ID | Name | Family | Registry status | Artifacts | Web UI status | Needs at runtime | CLI / API (Node) |',
     '|-----------|------|--------|-----------------|-----------|---------------|------------------|------------------|',
@@ -65,7 +66,7 @@ function renderTable() {
     '',
     '### Workloads',
     '',
-    'Test names and parameters are shared by the web UI, `cli.js run --config` and `/api/run`. A config runs for real only the workloads its module exports; `wasm_rust` also needs its artifact built.',
+    'Test names and parameters are shared by the web UI, `cli.js run --config` and `/api/run`. A config runs for real only the workloads its module exports.',
     '',
     '| Workload ID | Test name | What 1 op is | Runs in Node | Real in Node for | Browser implementation |',
     '|-------------|-----------|--------------|--------------|------------------|------------------------|'

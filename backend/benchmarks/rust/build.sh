@@ -9,4 +9,6 @@ then
 fi
 
 wasm-pack build --target web --out-dir ../../../public/benchmarks/rust --no-typescript --no-pack
+# wasm-pack ignores its whole output directory; the artifacts are committed.
+rm -f ../../../public/benchmarks/rust/.gitignore
 echo "Rust WASM built to public/benchmarks/rust"

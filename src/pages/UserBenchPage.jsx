@@ -5,6 +5,8 @@ import { loadSnapshot, loadSnapshotFromFile, saveSnapshot } from '../utils/snaps
 import { configSourceCode } from '../utils/configSourceCode';
 import { machineProfileList, getMachineProfile } from '../utils/machineProfiles';
 import { scaleBenchmarkData } from '../utils/scaleBenchmarkData';
+import { relativeSpeed } from '../utils/relativeSpeed';
+import { withoutHidden } from '../utils/racks';
 
 const JS_BASELINE_ID = 'js_inline';
 const PLAYBACK_DURATION_MS = 2500;
@@ -45,7 +47,7 @@ function UserBenchPage({ benchmarkData }) {
   /* ───────────────────────── Playback animation ───────────────────────── */
   useEffect(() => {
     if (mode === 'playback') {
-      const snapshot = loadSnapshot();
+      const snapshot = withoutHidden(loadSnapshot());
       if (snapshot && snapshot.configurations) {
         snapshotRef.current = snapshot;
         startPlaybackAnimation(snapshot.configurations);
@@ -63,7 +65,7 @@ function UserBenchPage({ benchmarkData }) {
 
   const handleImport = async () => {
     try {
-      const data = await loadSnapshotFromFile();
+      const data = withoutHidden(await loadSnapshotFromFile());
       if (data && data.configurations) {
         saveSnapshot(data);
         setImportNotice(`Imported ${data.configurations.length} configs`);
@@ -181,13 +183,7 @@ function UserBenchPage({ benchmarkData }) {
     const baseline = getBaselineConfig(JS_BASELINE_ID);
     if (!baseline || !config || !baseline.tests || !config.tests) return null;
 
-    const sum = (tests) =>
-      tests.reduce((s, t) => s + (t.avgOpsPerSec || t.opsPerSec || 0), 0);
-
-    const baseScore = sum(baseline.tests);
-    const targetScore = sum(config.tests);
-    if (baseScore === 0) return null;
-    return targetScore / baseScore;
+    return relativeSpeed(config, baseline);
   };
 
   /* ───────────── Side-by-side comparison data ─────────────────────────── */

@@ -16,6 +16,18 @@ export function artifactUrl(repoPath, publicUrl = process.env.PUBLIC_URL || '') 
 }
 
 /**
+ * artifactUrl() made absolute against the page. PUBLIC_URL is relative (homepage
+ * "./"), and import() would otherwise resolve it against the bundle in static/js/,
+ * not against the page.
+ */
+export function assetUrl(repoPath, base = document.baseURI) {
+  return new URL(artifactUrl(repoPath), base).href;
+}
+
+// A module with nothing but one 64-bit memory; it validates only with Memory64.
+const MEMORY64_PROBE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 5, 3, 1, 4, 0]);
+
+/**
  * True if `url` is served as a real file. Dev servers and SPA hosts answer a
  * missing file with index.html and status 200, so an HTML content-type is
  * treated as "missing". Falls back to GET when the host rejects HEAD.
@@ -63,9 +75,12 @@ export async function probeCapabilities(win = typeof window !== 'undefined' ? wi
   }
   let webgl2 = false;
   try { webgl2 = !!(doc && doc.createElement('canvas').getContext('webgl2')); } catch { webgl2 = false; }
+  let memory64 = false;
+  try { memory64 = WebAssembly.validate(MEMORY64_PROBE); } catch { memory64 = false; }
   return {
     webgpu,
     webgl2,
+    memory64,
     crossOriginIsolation: !!win.crossOriginIsolated && typeof win.SharedArrayBuffer !== 'undefined',
   };
 }

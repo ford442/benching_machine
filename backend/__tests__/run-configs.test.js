@@ -9,6 +9,8 @@ const path = require('node:path');
 const app = require('../server');
 const { runConfig } = require('../benchmarks/configs');
 const { uniqueCopy } = require('../benchmarks/workloads/wasm_startup');
+const { loadTarget } = require('../benchmarks/workloads/targets');
+const { configurations } = require('../benchmarks/configs.generated');
 
 const CLI = path.join(__dirname, '..', 'cli.js');
 const real = (config) => config.tests.filter((t) => t.executionMode === 'real').map((t) => t.name);
@@ -23,7 +25,7 @@ test('JS and committed WASM configs are measured in Node', async () => {
 test('scalar C baseline and WASM cold start are measured in Node', async () => {
   const emcc = await runConfig('wasm_emcc');
   assert.strictEqual(emcc.executionMode, 'real', emcc.fallbackReason);
-  assert.deepStrictEqual(real(emcc), ['Fibonacci (Base)', 'Prime Check', 'Matrix Multiply (64x64)']);
+  assert.deepStrictEqual(real(emcc), ['Fibonacci (Base)', 'Prime Check', 'Matrix Multiply (64x64)', 'Physics Sim (Multi-Agent)']);
   const std = await runConfig('js_wasm_std');
   assert.strictEqual(std.executionMode, 'real', std.fallbackReason);
   assert.deepStrictEqual(real(std), ['WASM Compile + Instantiate']);
@@ -36,8 +38,21 @@ test('cold-start modules have distinct bytes, so the compile cache cannot answer
   assert.ok(WebAssembly.validate(a));
 });
 
+// Swarm builds start worker threads, so they are only loaded in child processes.
+test('every JS, Rust, Cheerp and AssemblyScript build returns correct results', async () => {
+  const targets = ['js_build', 'rust', 'cheerp', 'assemblyscript', 'emcc'];
+  for (const config of configurations.filter((c) => targets.includes(c.nodeTarget))) {
+    const module = await loadTarget(config);
+    assert.strictEqual(Number(module.fibonacci(20)), 6765, config.id);
+    if (module.count_primes) assert.strictEqual(Number(module.count_primes(10000)), 1229, config.id);
+    const product = module.matrix_multiply(8);
+    const total = typeof product === 'number' ? product : Array.from(product, Number).reduce((a, b) => a + b, 0);
+    assert.strictEqual(total, 2 * 8 ** 3, config.id);
+  }
+});
+
 test('configs without a toolchain say why they are simulated', async () => {
-  for (const [id, why] of [['wasm_javy', /Javy/], ['wasm64', /Memory64/], ['wasmfs', /WASMFS/]]) {
+  for (const [id, why] of [['wasm_javy', /Javy/], ['wasmfs', /WASMFS/]]) {
     const config = await runConfig(id);
     assert.strictEqual(config.executionMode, 'simulated');
     assert.match(config.fallbackReason, why);
@@ -45,10 +60,11 @@ test('configs without a toolchain say why they are simulated', async () => {
 });
 
 test('threaded swarm module is measured every time', async () => {
-  for (let i = 0; i < 5; i++) {
-    const swarm = await runConfig('wasm_openmp');
+  const ids = ['wasm_simd', 'wasm_threads', 'wasm_openmp', 'wasm_max', 'wasm_openmp', 'wasm_openmp'];
+  for (const id of ids) {
+    const swarm = await runConfig(id);
     assert.strictEqual(swarm.executionMode, 'real', swarm.fallbackReason);
-    assert.deepStrictEqual(real(swarm), ['Physics Sim (Multi-Agent)']);
+    assert.deepStrictEqual(real(swarm), ['Fibonacci (Base)', 'Prime Check', 'Matrix Multiply (64x64)', 'Physics Sim (Multi-Agent)']);
   }
 });
 
@@ -56,7 +72,7 @@ test('browser-only and unbuilt configs are tagged simulated with a reason', asyn
   const gpu = await runConfig('webgpu_compute');
   assert.strictEqual(gpu.executionMode, 'simulated');
   assert.match(gpu.fallbackReason, /Browser-only/);
-  assert.match((await runConfig('js_terser')).fallbackReason, /No real build/);
+  assert.match((await runConfig('wasm64')).fallbackReason, /No real build .* in Node/);
 });
 
 test('cli run --config writes web-shaped JSON and rejects unknown ids', () => {

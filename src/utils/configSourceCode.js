@@ -91,13 +91,6 @@ int fibonacci(int n) {
   return fibonacci(n - 1) + fibonacci(n - 2);
 }`,
 
-  wasm_javy: `// ── Javy (JS → QuickJS → WASM) ──
-// Your JS code runs inside a QuickJS WASM runtime
-function fibonacci(n) {
-  return n < 2 ? n : fibonacci(n - 1) + fibonacci(n - 2);
-}
-module.exports = { fibonacci };`,
-
   wasm_as: `// ── AssemblyScript ──
 export function fibonacci(n: i32): i32 {
   if (n < 2) return n;
@@ -105,67 +98,33 @@ export function fibonacci(n: i32): i32 {
 }`,
 
   wasm_simd: `// ── WASM + SIMD128 ──
-#include <wasm_simd128.h>
-
-v128_t add_vectors(v128_t a, v128_t b) {
-  return wasm_i32x4_add(a, b);  // 4× i32 in one instruction
-}
-
-// Benchmark: vectorized matrix multiplication`,
+// emcc -O3 -msimd128 — no intrinsics, the compiler vectorises this loop
+for (int i = start; i < end; i++) {
+  const float nx = x[i] + vx[i] * dt;
+  x[i] = nx;
+  vx[i] = ((nx < 0) | (nx > WIDTH)) ? -vx[i] : vx[i];
+}`,
 
   wasm_threads: `// ── WASM + Pthreads ──
-#include <pthread.h>
-#include <emscripten.h>
-
-void* worker(void* arg) {
-  int id = (int)(size_t)arg;
-  // SharedArrayBuffer backed heap
-  return NULL;
-}`,
+// emcc -O3 -pthread — 4 threads, spawned and joined every step
+for (int t = 0; t < 4; t++) threads.emplace_back(step_chunk, dt, t);
+for (auto& t : threads) t.join();`,
 
   wasm_openmp: `// ── WASM + OpenMP ──
-#include <omp.h>
-
-#pragma omp parallel for
-for (int i = 0; i < N; i++) {
-  boids[i].update(dt);
-}
-// libomp compiled to WASM with pthread support`,
+// emcc -O3 -pthread -fopenmp -lomp — a persistent team of 4
+#pragma omp parallel for schedule(static) num_threads(4)
+for (int t = 0; t < 4; t++) step_chunk(dt, t);`,
 
   wasm_max: `// ── WASM Max (Threads + SIMD) ──
-#include <wasm_simd128.h>
-#include <pthread.h>
-
-// Maximum throughput:
-//  1. Vectorize inner loops (SIMD128)
-//  2. Shard outer loops across pthreads
-#pragma clang loop vectorize(enable)
-for (int i = tid; i < N; i += num_threads) {
-  v128_t va = wasm_v128_load(&A[i]);
-  v128_t vb = wasm_v128_load(&B[i]);
-  wasm_v128_store(&C[i], wasm_f32x4_add(va, vb));
-}`,
+// emcc -O3 -pthread -msimd128
+// The std::thread version of the step, each chunk auto-vectorised
+for (int t = 0; t < 4; t++) threads.emplace_back(step_chunk, dt, t);
+for (auto& t : threads) t.join();`,
 
   wasm64: `// ── WASM64 (64-bit Memory) ──
-#include <emscripten.h>
-#include <stdint.h>
-
-// 64-bit address space (-s MEMORY64=1)
-EMSCRIPTEN_KEEPALIVE
-int64_t* alloc_buffer(int64_t size) {
-  return (int64_t*)malloc(size);
-}`,
-
-  wasmfs: `// ── WASMFS (In-Memory Filesystem) ──
-#include <emscripten/wasmfs.h>
-#include <fstream>
-
-// New POSIX-compatible filesystem in WASM
-int main() {
-  std::ofstream file("/data/output.bin");
-  file.write(buffer, size);
-  return 0;
-}`,
+// The Emscripten (C) rack's source with one more flag:
+// emcc -O3 -m64 -s STANDALONE_WASM=1
+double *c = malloc(cells * sizeof *c);  // 64-bit pointers`,
 
   webgl_compute: `// ── WebGL Compute (Fragment Shader GPGPU) ──
 #version 300 es

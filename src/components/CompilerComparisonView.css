@@ -200,6 +200,7 @@
 
 .speedup-track {
   flex: 1;
+  margin-right: 56px; /* room for .speedup-value, which sits outside the track */
   height: 14px;
   background: #111;
   position: relative;
@@ -279,6 +280,7 @@
 
 .waterfall-track {
   flex: 1;
+  margin-right: 116px; /* room for .waterfall-gain, which sits outside the track */
   height: 16px;
   background: #111;
   position: relative;
@@ -291,7 +293,7 @@
 
 .waterfall-gain {
   position: absolute;
-  right: -70px;
+  left: calc(100% + 8px);
   top: 50%;
   transform: translateY(-50%);
   font-size: 0.65rem;

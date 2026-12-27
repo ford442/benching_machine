@@ -24,6 +24,9 @@ jobs:
       - run: npm run build
         env:
           CI: false
+      # `npm run build` rebuilds the JS racks, then fails if any rack's file is not in build/.
+      - name: Committed JS racks match the kernels and toolchains
+        run: git diff --exit-code --stat -- public/benchmarks/js
       - name: CLI smoke test
         run: node backend/cli.js run --cpu
       - name: CLI config-ID smoke test
@@ -31,8 +34,8 @@ jobs:
       - name: Artifact vs status report
         run: node scripts/check-artifacts.js --warn
 
-  # Rebuilds the C++ WebGPU dispatch benchmark, then runs it in a browser.
-  webgpu-wasm:
+  # Rebuilds the Emscripten racks, then runs every rack in a browser.
+  browser:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -45,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ~/emsdk
-          key: emsdk-${{ runner.os }}-${{ hashFiles('backend/experiments/webgpu_wasm/emsdk-version.txt', 'backend/experiments/webgpu_wasm/build.sh') }}
+          key: emsdk-${{ runner.os }}-${{ hashFiles('backend/experiments/webgpu_wasm/emsdk-version.txt', 'backend/experiments/*/build.sh') }}
       - name: Install Emscripten
         run: |
           version=$(cat backend/experiments/webgpu_wasm/emsdk-version.txt)
@@ -59,14 +62,18 @@ jobs:
         run: |
           source ~/emsdk/emsdk_env.sh
           npm run build:webgpu
+          npm run build:emcc
+          npm run build:omp
       - uses: actions/upload-artifact@v4
         with:
-          name: webgpu-bench
-          path: public/wasm/webgpu_bench.*
+          name: emscripten-artifacts
+          path: |
+            public/wasm
+            public/benchmarks/emcc
       - name: Committed artifacts match the source
         run: |
-          git diff --exit-code --stat -- public/wasm || {
-            echo "::error::public/wasm/webgpu_bench.* is stale. Run npm run build:webgpu with the pinned Emscripten and commit, or commit the webgpu-bench artifact of this run."
+          git diff --exit-code --stat -- public/wasm public/benchmarks/emcc || {
+            echo "::error::Committed Emscripten artifacts are stale. Run npm run build:webgpu, build:emcc and build:omp with the pinned Emscripten and commit, or commit the emscripten-artifacts of this run."
             exit 1
           }
       - run: npm ci
@@ -77,5 +84,9 @@ jobs:
         run: |
           npm install --no-save playwright-core
           node scripts/smoke-webgpu-dispatch.js
+        env:
+          CHROME_CHANNEL: chrome
+      - name: Run every CPU rack under a sub-path, with no 404s
+        run: node scripts/smoke-racks.js
         env:
           CHROME_CHANNEL: chrome

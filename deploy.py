@@ -22,6 +22,8 @@ Requirements:
 
 import io
 import os
+import re
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -36,6 +38,13 @@ PROJECT_NAME: str = 'benching-machine'
 BUILD_DIR: str = 'build'
 CONTABO_BASE_URL: str = "https://storage.noahcohn.com"
 DEPLOY_FOLDER: str = ""  # override remote target folder; empty = use PROJECT_NAME
+SITE_URL: str = "https://test.1ink.us/benching-machine/"  # checked after upload
+
+# Only these may be skipped when the remote copy has the same size: hashed bundle
+# names change with their content, and the rack images are large and stable.
+# Everything else is always uploaded. index.html, for one, has the same size after
+# every build, so skipping by size left the site loading the old bundle for good.
+SKIPPABLE = re.compile(r"^(static/.+\.[0-9a-f]{8}\..+|design/.+\.png)$")
 
 # Optional deploy token (recommended for security).
 # Set via environment: export DEPLOY_TOKEN="your_long_token_from_vps_env"
@@ -81,7 +90,7 @@ def build_zip(build_path: Path, skip_sizes=None) -> bytes:
                 continue
             rel_s = str(rel).replace("\\", "/")
             local_size = file.stat().st_size
-            if (skip_sizes or {}).get(rel_s) == local_size:
+            if SKIPPABLE.match(rel_s) and (skip_sizes or {}).get(rel_s) == local_size:
                 print(f"  = {rel} ({local_size} bytes, unchanged)")
                 continue
             zf.write(file, rel_s)
@@ -138,6 +147,11 @@ def deploy_bundle(build_path: Path) -> bool:
         return False
 
 
+def verify(target: str) -> bool:
+    """Run scripts/verify-artifacts.js on a build directory or a deployed URL."""
+    return subprocess.run(["node", "scripts/verify-artifacts.js", target]).returncode == 0
+
+
 def main():
     print(f"\n=== Deploying '{PROJECT_NAME}' via Contabo -> storage.1ink.us ===\n")
 
@@ -154,8 +168,15 @@ def main():
     except Exception:
         print("Warning: Could not contact storage.noahcohn.com (continuing anyway).")
 
+    if not verify(BUILD_DIR):
+        print("ERROR: the build is missing files; nothing was uploaded.")
+        sys.exit(1)
+
     print()
     success = deploy_bundle(build_path)
+    if success:
+        print(f"\nChecking {SITE_URL} ...")
+        success = verify(SITE_URL)
 
     print(f"\n=== {'Deployment complete' if success else 'Deployment finished with errors'} ===")
     sys.exit(0 if success else 1)
