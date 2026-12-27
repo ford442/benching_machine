@@ -24,3 +24,20 @@ pub fn matrix_multiply(size: usize) -> f64 {
     }
     c.iter().flatten().sum()
 }
+
+fn is_prime(num: i32) -> bool {
+    if num <= 1 { return false; }
+    if num <= 3 { return true; }
+    if num % 2 == 0 || num % 3 == 0 { return false; }
+    let mut i = 5;
+    while i * i <= num {
+        if num % i == 0 || num % (i + 2) == 0 { return false; }
+        i += 6;
+    }
+    true
+}
+
+#[wasm_bindgen]
+pub fn count_primes(limit: i32) -> i32 {
+    (0..limit).filter(|&n| is_prime(n)).count() as i32
+}

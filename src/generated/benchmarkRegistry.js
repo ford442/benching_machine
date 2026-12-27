@@ -16,14 +16,17 @@ export const configurations = [
       "optLevel": "none",
       "flags": [],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
     ],
-    "nodeTarget": "js"
+    "nodeTarget": "js_build",
+    "artifacts": [
+      "public/benchmarks/js/js_inline.js"
+    ]
   },
   {
     "id": "js_external",
@@ -38,14 +41,17 @@ export const configurations = [
       "optLevel": "none",
       "flags": [],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
     ],
-    "nodeTarget": "js"
+    "nodeTarget": "js_build",
+    "artifacts": [
+      "public/benchmarks/js/js_external.js"
+    ]
   },
   {
     "id": "js_wasm_std",
@@ -86,12 +92,16 @@ export const configurations = [
         "--mangle"
       ],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
+    ],
+    "nodeTarget": "js_build",
+    "artifacts": [
+      "public/benchmarks/js/js_terser.js"
     ]
   },
   {
@@ -109,12 +119,16 @@ export const configurations = [
         "--compilation_level ADVANCED_OPTIMIZATIONS"
       ],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
+    ],
+    "nodeTarget": "js_build",
+    "artifacts": [
+      "public/benchmarks/js/js_closure.js"
     ]
   },
   {
@@ -133,12 +147,16 @@ export const configurations = [
         "--bundle"
       ],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
+    ],
+    "nodeTarget": "js_build",
+    "artifacts": [
+      "public/benchmarks/js/js_esbuild.js"
     ]
   },
   {
@@ -156,12 +174,16 @@ export const configurations = [
         "--minify"
       ],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
+    ],
+    "nodeTarget": "js_build",
+    "artifacts": [
+      "public/benchmarks/js/js_swc.js"
     ]
   },
   {
@@ -176,16 +198,20 @@ export const configurations = [
       "language": "TypeScript",
       "optLevel": "ES2020",
       "flags": [
-        "--target ES2020",
-        "--strict"
+        "transpileModule",
+        "--target ES2020"
       ],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
+    ],
+    "nodeTarget": "js_build",
+    "artifacts": [
+      "public/benchmarks/js/js_tsc.js"
     ]
   },
   {
@@ -201,14 +227,17 @@ export const configurations = [
       "optLevel": "none",
       "flags": [],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
     ],
-    "nodeTarget": "js_bigint"
+    "nodeTarget": "js_build",
+    "artifacts": [
+      "public/benchmarks/js/js_bigint.js"
+    ]
   },
   {
     "id": "wasm_rust",
@@ -254,15 +283,17 @@ export const configurations = [
         "-target cheerp-wasm"
       ],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
       "matrix_multiply"
     ],
+    "nodeTarget": "cheerp",
     "artifacts": [
-      "public/benchmarks/cheerp/cheerp_benchmark.js"
+      "public/benchmarks/cheerp/cheerp_benchmark.js",
+      "public/benchmarks/cheerp/cheerp_benchmark.wasm"
     ]
   },
   {
@@ -287,7 +318,8 @@ export const configurations = [
     "workloads": [
       "fibonacci",
       "prime_check",
-      "matrix_multiply"
+      "matrix_multiply",
+      "physics_sim"
     ],
     "nodeTarget": "emcc",
     "artifacts": [
@@ -309,6 +341,7 @@ export const configurations = [
       "postProcess": [],
       "status": "simulated"
     },
+    "hidden": true,
     "workloads": [
       "fibonacci",
       "prime_check",
@@ -363,8 +396,7 @@ export const configurations = [
       "optLevel": "O3",
       "flags": [
         "-O3",
-        "-msimd128",
-        "-s WASM=1"
+        "-msimd128"
       ],
       "postProcess": [],
       "status": "real"
@@ -377,8 +409,8 @@ export const configurations = [
     ],
     "nodeTarget": "swarm",
     "artifacts": [
-      "public/wasm/swarm.js",
-      "public/wasm/swarm.wasm"
+      "public/wasm/swarm_simd.js",
+      "public/wasm/swarm_simd.wasm"
     ]
   },
   {
@@ -394,7 +426,7 @@ export const configurations = [
       "optLevel": "O3",
       "flags": [
         "-O3",
-        "-s USE_PTHREADS=1"
+        "-pthread"
       ],
       "postProcess": [],
       "status": "real"
@@ -407,8 +439,8 @@ export const configurations = [
     ],
     "nodeTarget": "swarm",
     "artifacts": [
-      "public/wasm/swarm.js",
-      "public/wasm/swarm.wasm"
+      "public/wasm/swarm_threads.js",
+      "public/wasm/swarm_threads.wasm"
     ],
     "requires": [
       "crossOriginIsolation"
@@ -427,8 +459,8 @@ export const configurations = [
       "optLevel": "O3",
       "flags": [
         "-O3",
-        "-fopenmp",
-        "-s USE_PTHREADS=1"
+        "-pthread",
+        "-fopenmp"
       ],
       "postProcess": [],
       "status": "real"
@@ -441,8 +473,8 @@ export const configurations = [
     ],
     "nodeTarget": "swarm",
     "artifacts": [
-      "public/wasm/swarm.js",
-      "public/wasm/swarm.wasm"
+      "public/wasm/swarm_openmp.js",
+      "public/wasm/swarm_openmp.wasm"
     ],
     "requires": [
       "crossOriginIsolation"
@@ -461,12 +493,10 @@ export const configurations = [
       "optLevel": "O3",
       "flags": [
         "-O3",
-        "-msimd128",
-        "-s USE_PTHREADS=1"
+        "-pthread",
+        "-msimd128"
       ],
-      "postProcess": [
-        "wasm-opt -O3"
-      ],
+      "postProcess": [],
       "status": "real"
     },
     "workloads": [
@@ -477,8 +507,8 @@ export const configurations = [
     ],
     "nodeTarget": "swarm",
     "artifacts": [
-      "public/wasm/swarm.js",
-      "public/wasm/swarm.wasm"
+      "public/wasm/swarm_max.js",
+      "public/wasm/swarm_max.wasm"
     ],
     "requires": [
       "crossOriginIsolation"
@@ -493,22 +523,28 @@ export const configurations = [
       "family": "wasm",
       "toolchain": "emcc",
       "backend": "LLVM",
-      "language": "C++",
+      "language": "C",
       "optLevel": "O3",
       "flags": [
         "-O3",
-        "-s WASM=2",
-        "-s USE_PTHREADS=1"
+        "-m64",
+        "-s STANDALONE_WASM=1"
       ],
       "postProcess": [],
-      "status": "simulated"
+      "status": "real"
     },
     "workloads": [
       "fibonacci",
       "prime_check",
-      "matrix_multiply"
+      "matrix_multiply",
+      "physics_sim"
     ],
-    "simulatedReason": "No wasm64 build yet: it needs an Emscripten Memory64 build and a browser that supports Memory64. Results are the registry multiplier."
+    "artifacts": [
+      "public/benchmarks/emcc/emcc_benchmark64.wasm"
+    ],
+    "requires": [
+      "memory64"
+    ]
   },
   {
     "id": "wasmfs",
@@ -529,6 +565,7 @@ export const configurations = [
       "postProcess": [],
       "status": "simulated"
     },
+    "hidden": true,
     "workloads": [
       "fibonacci",
       "prime_check",
@@ -893,16 +930,25 @@ export const workloads = [
   }
 ];
 
-export const wasmLoaderConfigs = [
+export const loaderConfigs = [
+  "js_inline",
+  "js_external",
+  "js_bigint",
+  "js_terser",
+  "js_closure",
+  "js_esbuild",
+  "js_swc",
+  "js_tsc",
   "js_wasm_std",
   "wasm_rust",
   "wasm_cheerp",
   "wasm_as",
-  "wasm_openmp",
-  "wasm_max",
+  "wasm_emcc",
+  "wasm64",
   "wasm_simd",
   "wasm_threads",
-  "wasm_emcc"
+  "wasm_openmp",
+  "wasm_max"
 ];
 
 export const machineProfiles = {

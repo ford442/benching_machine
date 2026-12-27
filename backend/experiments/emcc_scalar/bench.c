@@ -1,5 +1,7 @@
 /*
- * Scalar C → WASM baseline (config wasm_emcc): no threads, SIMD or OpenMP.
+ * C kernels for the Emscripten racks. On its own this is the scalar baseline
+ * (wasm_emcc) and, with -sMEMORY64=1, the wasm64 rack. ../swarm/build.sh
+ * compiles the same file with each swarm rack's flags.
  * Same algorithms as backend/benchmarks/workloads/kernels.js.
  */
 #include <stdlib.h>
@@ -55,3 +57,11 @@ double matrix_multiply(int size) {
   free(c);
   return total;
 }
+
+/* The swarm modules define their own (threaded) init_boids/update_boids. */
+#ifndef BENCH_KERNELS_ONLY
+#include "boids.h"
+
+void init_boids(int count) { boids_init(count); }
+void update_boids(float dt) { boids_step(dt, 0, boid_count); }
+#endif

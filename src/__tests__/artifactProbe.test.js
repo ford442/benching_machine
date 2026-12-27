@@ -90,7 +90,7 @@ describe('registry declarations', () => {
     registry.configurations.forEach((c) => (c.artifacts || []).forEach((p) => expect(p).toMatch(/^public\//)));
   });
   test('requires[] only uses capabilities the probe knows about', () => {
-    const known = ['webgpu', 'webgl2', 'crossOriginIsolation'];
+    const known = ['webgpu', 'webgl2', 'crossOriginIsolation', 'memory64'];
     registry.configurations.forEach((c) => (c.requires || []).forEach((r) => expect(known).toContain(r)));
   });
   test('every real WASM config has a loader and an artifact', () => {
@@ -102,16 +102,16 @@ describe('registry declarations', () => {
         c.artifacts.forEach((a) => expect(own).toContain(`'${a}'`));
         return;
       }
-      expect(registry.wasmLoaderConfigs).toContain(c.id);
+      expect(registry.loaderConfigs).toContain(c.id);
       const loader = fs.readFileSync(path.resolve(__dirname, '../utils/wasmLoader.js'), 'utf8');
       expect(loader).toContain(`case '${c.id}':`);
       expect(c.artifacts.length).toBeGreaterThan(0);
     });
   });
   test('every config the browser loader loads from an artifact declares it', () => {
-    const { wasmLoaderConfigs } = registry;
-    ['wasm_rust', 'wasm_as', 'wasm_openmp', 'wasm_max', 'wasm_threads', 'wasm_simd'].forEach((id) => {
-      expect(wasmLoaderConfigs).toContain(id);
+    const { loaderConfigs } = registry;
+    registry.configurations.filter((c) => c.family !== 'gpu' && c.artifacts && c.id !== 'webgpu_dispatch_wasm').forEach(({ id }) => {
+      expect(loaderConfigs).toContain(id);
       expect(registry.configurations.find((c) => c.id === id).artifacts.length).toBeGreaterThan(0);
     });
   });

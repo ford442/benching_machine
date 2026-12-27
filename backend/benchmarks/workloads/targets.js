@@ -7,9 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
-const { createRequire } = require('module');
 const { pathToFileURL } = require('url');
-const kernels = require('./kernels');
 const { createStartupTarget } = require('./wasm_startup');
 
 const ROOT = path.resolve(__dirname, '..', '..', '..');
@@ -28,32 +26,27 @@ async function importGlue(jsPath, wasmPath) {
   }
 }
 
-async function loadSwarm([jsPath]) {
-  // main() is empty. Skip it: it runs on a pthread, and its exit(0) would later
-  // surface on this thread as an exception, possibly inside a timed call.
-  // Emscripten reads options from a `Module` variable already in scope, which
-  // require() cannot provide, so compile the script with one as a parameter.
-  const Module = { noInitialRun: true };
-  const params = { Module, module: { exports: {} }, require: createRequire(jsPath), __filename: jsPath, __dirname: path.dirname(jsPath) };
-  vm.compileFunction(fs.readFileSync(jsPath, 'utf8'), Object.keys(params), { filename: jsPath })(...Object.values(params));
-
-  const deadline = Date.now() + 10000;
-  while (!Module.calledRun) {
-    if (Date.now() > deadline) throw new Error('Emscripten runtime did not finish initialising within 10000 ms');
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  return Module;
+// The JS racks: a classic script that leaves its kernels on globalThis.
+async function loadJsBuild([file]) {
+  delete globalThis.__benchKernels;
+  vm.runInThisContext(fs.readFileSync(file, 'utf8'), { filename: file });
+  const kernels = globalThis.__benchKernels;
+  delete globalThis.__benchKernels;
+  if (!kernels) throw new Error(`${file} defined no kernels; rebuild it with npm run build:js`);
+  return kernels;
 }
 
 const loaders = {
-  js: async () => kernels.js,
-  js_bigint: async () => kernels.js_bigint,
+  js_build: loadJsBuild,
   assemblyscript: ([js, wasm]) => importGlue(js, wasm),
   rust: async ([js, wasm]) => {
     const glue = await importGlue(js, wasm);
     return glue.default({ module_or_path: fs.readFileSync(wasm) }); // raw exports, as in the browser
   },
-  swarm: loadSwarm,
+  // MODULARIZE build: a CommonJS factory that resolves once the runtime is ready.
+  swarm: ([js]) => require(js)(),
+  // The glue reads the .wasm only when called, after importGlue has removed its copy.
+  cheerp: async ([js, wasm]) => (await importGlue(js, wasm)).default({ absPath: wasm }),
   emcc: async ([wasm]) => {
     const { instance } = await WebAssembly.instantiate(fs.readFileSync(wasm));
     if (instance.exports._initialize) instance.exports._initialize();

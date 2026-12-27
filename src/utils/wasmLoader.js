@@ -1,5 +1,6 @@
-import { urlExists } from './artifactProbe';
+import { assetUrl, urlExists } from './artifactProbe';
 import { createStartupTarget } from './wasmStartup';
+import { configurations } from '../generated/benchmarkRegistry';
 
 /**
  * Loader failure with a machine-readable `code` so the runner can record an
@@ -14,77 +15,54 @@ export class LoaderError extends Error {
   }
 }
 
-// import() resolves relative URLs against the bundle (static/js/), not the page, so
-// a relative PUBLIC_URL (homepage "./") has to be made absolute first.
-const pageUrl = (path) => new URL(path, document.baseURI).href;
-
+// Loads what a config benchmarks and resolves to an object with the workload entry
+// points (fibonacci, count_primes, ...). Files come from the config's `artifacts[]`
+// in the registry, so the loader, the artifact probe and the deploy check agree.
+//
+// Node equivalent: loadTarget() in backend/benchmarks/workloads/targets.js.
 export async function loadWasmModule(configId) {
+  const config = configurations.find((c) => c.id === configId);
   try {
-    let module;
     switch (configId) {
+      case 'js_inline':
+        return await loadJsKernels(config, { inline: true });
+
+      case 'js_external':
+      case 'js_bigint':
+      case 'js_terser':
+      case 'js_closure':
+      case 'js_esbuild':
+      case 'js_swc':
+      case 'js_tsc':
+        return await loadJsKernels(config);
+
       case 'js_wasm_std':
         // Not instantiated here: compiling and instantiating is what gets timed.
-        module = createStartupTarget(await fetchWasm('/benchmarks/physics/candy_physics.wasm'));
-        break;
+        return createStartupTarget(await fetchWasm(config.artifacts[0]));
 
-      case 'wasm_emcc': {
-        // Scalar C via Emscripten: a standalone module, no imports and no JS glue.
-        const bytes = await fetchWasm('/benchmarks/emcc/emcc_benchmark.wasm');
-        try {
-          const { instance } = await WebAssembly.instantiate(bytes);
-          if (instance.exports._initialize) instance.exports._initialize();
-          module = instance.exports;
-        } catch (e) {
-          throw new LoaderError('LOAD_FAILED', `Emscripten C WASM load failed: ${e.message}`);
-        }
-        break;
-      }
+      case 'wasm_emcc':
+      case 'wasm64':
+        // C via Emscripten: standalone modules, no imports and no JS glue.
+        return await instantiateStandalone(await fetchWasm(config.artifacts[0]));
 
       case 'wasm_as':
-      case 'wasm_asc_opt':
-        // AssemblyScript (ES Module)
-        // Fix: Use dynamic import() instead of script tag to handle 'export' syntax
-        const asPath = process.env.PUBLIC_URL + '/benchmarks/physics/candy_physics.js';
-        await checkFileExists(asPath);
-        module = await import(/* webpackIgnore: true */ pageUrl(asPath));
-        break;
+        // AssemblyScript (ES module)
+        await requireFiles(config);
+        return await import(/* webpackIgnore: true */ assetUrl(config.artifacts[0]));
 
-      case 'wasm_rust':
+      case 'wasm_rust': {
         // Rust via wasm-pack
-        try {
-          const path = process.env.PUBLIC_URL + '/benchmarks/rust/rust_benchmark.js';
-          await checkFileExists(path);
-          const rustModule = await import(/* webpackIgnore: true */ pageUrl(path));
-          module = await rustModule.default();
-        } catch (e) {
-          if (e instanceof LoaderError) throw e;
-          throw new LoaderError('LOAD_FAILED', `Rust WASM load failed: ${e.message}`);
-        }
-        break;
+        await requireFiles(config);
+        const glue = await import(/* webpackIgnore: true */ assetUrl(config.artifacts[0]));
+        return await glue.default();
+      }
 
-      case 'wasm_cheerp':
-        // Cheerp (C++)
-        await checkFileExists(process.env.PUBLIC_URL + '/benchmarks/cheerp/cheerp_benchmark.js');
-        await new Promise((resolve, reject) => {
-          const script = document.createElement('script');
-          script.src = process.env.PUBLIC_URL + '/benchmarks/cheerp/cheerp_benchmark.js';
-          script.onload = resolve;
-          script.onerror = () => reject(new LoaderError('LOAD_FAILED', `Failed to load script ${script.src}`));
-          document.head.appendChild(script);
-        });
-        if (!window.CheerpModule) throw new LoaderError('LOAD_FAILED', 'Cheerp script loaded but defined no CheerpModule');
-        module = window.CheerpModule;
-        break;
-
-      case 'wasm_opt':
-        // Optimized WASM (post-processed)
-        module = await loadWasmModule('wasm_as'); // Base, then assume optimized loaded
-        break;
-
-      case 'wasmedge_aot':
-        // AOT (simulated as optimized WASM)
-        module = await loadWasmModule('wasm_opt');
-        break;
+      case 'wasm_cheerp': {
+        // C++ via Cheerp: an ES module whose default export instantiates the .wasm
+        await requireFiles(config);
+        const glue = await import(/* webpackIgnore: true */ assetUrl(config.artifacts[0]));
+        return await glue.default();
+      }
 
       case 'wasm_openmp':
       case 'wasm_max':
@@ -92,60 +70,89 @@ export async function loadWasmModule(configId) {
         if (!window.crossOriginIsolated || typeof SharedArrayBuffer === 'undefined') {
           throw new LoaderError('NO_ISOLATION', 'Threaded WASM requires cross-origin isolation and SharedArrayBuffer');
         }
-        // Fall through to the shared Emscripten loader.
+        return await loadSwarm(config);
+
       case 'wasm_simd':
-        // Threaded via Emscripten
-        const swarmPath = process.env.PUBLIC_URL + '/wasm/swarm.js';
-        await checkFileExists(swarmPath);
-
-        // Fix: Check if script is ALREADY loaded to prevent "Identifier declared" errors
-        if (!document.querySelector(`script[src="${swarmPath}"]`)) {
-          // main() is empty. Skip it: it runs on a pthread, and its exit(0) would later
-          // surface on this thread as an exception, possibly inside a timed call.
-          window.Module = { noInitialRun: true };
-          await new Promise((resolve, reject) => {
-            const script = document.createElement('script');
-            script.src = swarmPath;
-            script.onload = resolve;
-            script.onerror = () => reject(new LoaderError('LOAD_FAILED', `Failed to load script ${script.src}`));
-            document.head.appendChild(script);
-          });
-        }
-
-        // Wait briefly for Module to initialize if it was just loaded or previously loaded
-        if (!window.Module) {
-             // Retry briefly or throw (Emscripten usually inits synchronously after script load unless -s MODULARIZE=1)
-             throw new LoaderError('LOAD_FAILED', 'Threaded WASM script loaded but defined no Module');
-        }
-        // The Emscripten runtime instantiates the .wasm asynchronously: embind exports
-        // (init_boids, update_boids, ...) only exist once it has run. Returning earlier
-        // hands the benchmark a module with no functions to time.
-        await waitForRuntime(window.Module);
-        module = window.Module;
-        break;
+        return await loadSwarm(config);
 
       default:
         throw new LoaderError('NO_LOADER', `No loader for ${configId}`);
     }
-    return module;
   } catch (error) {
-    console.warn(`WASM load failed for ${configId}:`, error);
-    throw error;
+    console.warn(`Load failed for ${configId}:`, error);
+    if (error instanceof LoaderError) throw error;
+    throw new LoaderError('LOAD_FAILED', `${configId} load failed: ${(error && error.message) || error}`);
   }
 }
 
-async function waitForRuntime(module, timeoutMs = 10000) {
-  const start = Date.now();
-  while (!module.calledRun) {
-    if (Date.now() - start > timeoutMs) {
-      throw new LoaderError('LOAD_FAILED', `Emscripten runtime did not finish initialising within ${timeoutMs} ms`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
+// Every file of the config must really be served before any of it is executed.
+async function requireFiles(config) {
+  for (const path of config.artifacts) await checkFileExists(assetUrl(path));
 }
 
-async function fetchWasm(publicPath) {
-  const url = process.env.PUBLIC_URL + publicPath;
+function appendScript(script) {
+  return new Promise((resolve, reject) => {
+    script.onload = resolve;
+    script.onerror = () => {
+      script.remove(); // so that the next run can try again
+      reject(new LoaderError('LOAD_FAILED', `Failed to load script ${script.src}`));
+    };
+    document.head.appendChild(script);
+  });
+}
+
+// The JS racks are classic scripts that leave their kernels on window.
+async function loadJsKernels(config, { inline = false } = {}) {
+  await requireFiles(config);
+  const url = assetUrl(config.artifacts[0]);
+  const script = document.createElement('script');
+  delete window.__benchKernels;
+  if (inline) {
+    // The "Inline Script" rack: the source is executed as the body of a <script>.
+    const response = await fetch(url);
+    if (!response.ok) throw new LoaderError('LOAD_FAILED', `Failed to fetch ${url}: HTTP ${response.status}`);
+    script.textContent = await response.text();
+    document.head.appendChild(script);
+  } else {
+    script.src = url;
+    await appendScript(script);
+  }
+  script.remove();
+  const kernels = window.__benchKernels;
+  delete window.__benchKernels;
+  if (!kernels) throw new LoaderError('LOAD_FAILED', `${url} defined no kernels; rebuild it with npm run build:js`);
+  return kernels;
+}
+
+async function instantiateStandalone(bytes) {
+  const { instance } = await WebAssembly.instantiate(bytes);
+  if (instance.exports._initialize) instance.exports._initialize();
+  return instance.exports;
+}
+
+// One instance per config and page: each one starts its own pool of workers.
+const swarmModules = new Map();
+
+async function loadSwarm(config) {
+  if (swarmModules.has(config.id)) return swarmModules.get(config.id);
+  await requireFiles(config);
+  const factoryName = `createSwarm_${config.id.replace('wasm_', '')}`;
+  if (typeof window[factoryName] !== 'function') {
+    const script = document.createElement('script');
+    script.src = assetUrl(config.artifacts[0]);
+    await appendScript(script);
+  }
+  if (typeof window[factoryName] !== 'function') {
+    throw new LoaderError('LOAD_FAILED', `${config.artifacts[0]} did not define ${factoryName}; rebuild it with npm run build:omp`);
+  }
+  // Resolves once the runtime, and the thread pool if there is one, is ready.
+  const module = await window[factoryName]();
+  swarmModules.set(config.id, module);
+  return module;
+}
+
+async function fetchWasm(repoPath) {
+  const url = assetUrl(repoPath);
   await checkFileExists(url);
   const response = await fetch(url);
   if (!response.ok) throw new LoaderError('LOAD_FAILED', `Failed to fetch ${url}: HTTP ${response.status}`);

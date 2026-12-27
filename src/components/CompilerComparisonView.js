@@ -4,6 +4,7 @@ import { workloads } from '../generated/benchmarkRegistry';
 import { compareDispatch, DISPATCH_JS, DISPATCH_WASM, DISPATCH_TESTS } from '../utils/dispatchComparison';
 import { saveSnapshot, loadSnapshot, diffSnapshots } from '../utils/snapshotManager';
 import ExecutionModeBadge from './ExecutionModeBadge';
+import { geometricMean, relativeSpeed, sharedTestNames } from '../utils/relativeSpeed';
 import { MODE_META, getExecutionMode, getFallbackReason, getTestMode } from '../utils/executionMode';
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -13,12 +14,6 @@ function fmtOps(n) {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(2) + 'M';
   if (n >= 1_000)     return (n / 1_000).toFixed(1) + 'k';
   return String(Math.round(n));
-}
-
-// Average ops/sec across all tests for a config
-function avgOps(config) {
-  if (!config.tests || config.tests.length === 0) return 0;
-  return config.tests.reduce((s, t) => s + (t.opsPerSec || 0), 0) / config.tests.length;
 }
 
 // Startup-cost tests are not throughput of a kernel, so they are left out of
@@ -125,22 +120,25 @@ function ChartSpeedup({ configs, diff }) {
     .map(c => ({ ...c, tests: kernelTests(c), ...(c.tests?.length ? modeOfConfig(c) : {}) }))
     .filter(c => c.tests.length > 0);
   const baseline = activeConfigs.find(c => c.id === 'js_inline');
-  const baselineOps = baseline ? avgOps(baseline) : null;
 
   if (activeConfigs.length === 0) {
     return <div className="empty-state">Run benchmarks to see speedup vs js_inline baseline.</div>;
   }
+  if (!baseline) {
+    return <div className="empty-state">No js_inline result to compare against. Run "▶ Run Full Suite".</div>;
+  }
 
-  const sorted = sortedByFamily(activeConfigs).sort((a, b) => avgOps(b) - avgOps(a));
-  const maxMultiplier = sorted.length > 0 ? (avgOps(sorted[0]) / (baselineOps || 1)) : 1;
+  const speeds = new Map(activeConfigs.map(c => [c.id, relativeSpeed(c, baseline)]));
+  const sorted = sortedByFamily(activeConfigs.filter(c => speeds.get(c.id) !== null))
+    .sort((a, b) => speeds.get(b.id) - speeds.get(a.id));
+  const maxMultiplier = speeds.get(sorted[0].id);
 
   let lastFamily = null;
 
   return (
     <div className="speedup-chart">
       {sorted.map(config => {
-        const ops = avgOps(config);
-        const multiplier = baselineOps ? ops / baselineOps : 1;
+        const multiplier = speeds.get(config.id);
         const pct = maxMultiplier > 0 ? (multiplier / maxMultiplier) * 100 : 0;
         const baselinePct = maxMultiplier > 0 ? (1 / maxMultiplier) * 100 : 0;
         const family = config.compilation?.family ?? 'js';
@@ -178,8 +176,8 @@ function ChartSpeedup({ configs, diff }) {
         );
       })}
       <div style={{ fontSize: '0.65rem', color: '#444', marginTop: 6 }}>
-        Vertical tick = 1.0× (js_inline baseline). Grouped by family: js → wasm → gpu.
-        Startup-cost tests (compile + instantiate) are not averaged in; see Grouped Bars.
+        Vertical tick = 1.0× (js_inline baseline). Geometric mean of the per-test ratios, over the tests
+        each rack shares with js_inline. Racks with none (GPU, cold start) are not listed; see Grouped Bars.
       </div>
     </div>
   );
@@ -191,38 +189,36 @@ function ChartSpeedup({ configs, diff }) {
 const modeOf = (c) => ({ mode: getExecutionMode(c), reason: getFallbackReason(c) });
 const testModeOf = (c, t) => ({ mode: getTestMode(c, t), reason: t.fallbackReason || getFallbackReason(c) });
 
+// One bar per rack: the geometric mean of its ops/sec over the tests that every
+// rack in the pipeline ran, so that steps differ only by how they were compiled.
+function pipelineSteps(configs) {
+  const names = sharedTestNames(configs);
+  if (names.length === 0) return [];
+  return configs.map(c => ({
+    label: c.name,
+    config: c,
+    ops: geometricMean(names.map(n => c.tests.find(t => t.name === n).opsPerSec)),
+    ...modeOf(c),
+  }));
+}
+
 function buildPipelines(configs) {
   const active = configs.filter(c => c.tests && c.tests.length > 0);
+  const find = (ids) => ids.map(id => active.find(c => c.id === id)).filter(Boolean);
 
   const pipelines = [];
+  const add = (label, baseId, stepIds) => {
+    const [base] = find([baseId]);
+    const rest = find(stepIds);
+    if (!base || rest.length === 0) return;
+    const steps = pipelineSteps([base, ...rest]);
+    if (steps.length > 0) pipelines.push({ label, steps });
+  };
 
-  // Pipeline 1: JS optimizers (inline → terser/closure/esbuild/swc)
-  const jsBase = active.find(c => c.id === 'js_inline');
-  const jsOptimizerIds = ['js_terser', 'js_closure', 'js_esbuild', 'js_swc'];
-  const jsOptimizers = jsOptimizerIds.map(id => active.find(c => c.id === id)).filter(Boolean);
-  if (jsBase && jsOptimizers.length > 0) {
-    pipelines.push({
-      label: 'JS Optimization Pipeline  (js_inline → minifier/optimizer)',
-      steps: [
-        { label: 'JS Inline (baseline)', config: jsBase, ops: avgOps(jsBase), ...modeOf(jsBase) },
-        ...jsOptimizers.map(c => ({ label: c.name, config: c, ops: avgOps(c), ...modeOf(c) })),
-      ],
-    });
-  }
-
-  // Pipeline 2: WASM C/C++ optimization stack (emcc → SIMD → Threads → Max)
-  const emccBase = active.find(c => c.id === 'wasm_emcc') || active.find(c => c.id === 'wasm_rust');
-  const wasmSteps = ['wasm_simd', 'wasm_threads', 'wasm_openmp', 'wasm_max']
-    .map(id => active.find(c => c.id === id)).filter(Boolean);
-  if (emccBase && wasmSteps.length > 0) {
-    pipelines.push({
-      label: 'WASM C/C++ Feature Pipeline  (emcc scalar → SIMD → Threads → Max)',
-      steps: [
-        { label: emccBase.name + ' (scalar)', config: emccBase, ops: avgOps(emccBase), ...modeOf(emccBase) },
-        ...wasmSteps.map(c => ({ label: c.name, config: c, ops: avgOps(c), ...modeOf(c) })),
-      ],
-    });
-  }
+  add('JS Optimization Pipeline  (js_inline → minifier/optimizer)',
+    'js_inline', ['js_terser', 'js_closure', 'js_esbuild', 'js_swc', 'js_tsc']);
+  add('WASM C/C++ Flags  (emcc scalar vs SIMD, std::thread, OpenMP, threads + SIMD, wasm64)',
+    'wasm_emcc', ['wasm_simd', 'wasm_threads', 'wasm_openmp', 'wasm_max', 'wasm64']);
 
   // Pipeline 3: AssemblyScript post-processing (Base → wasm-opt → WasmEdge AOT)
   const asConfig = active.find(c => c.id === 'wasm_as');
@@ -517,7 +513,7 @@ function CompilerComparisonView({ benchmarkData }) {
 
       {/* Active chart */}
       {activeChart === 'grouped'   && <div className="chart-section"><div className="chart-title">Performance by Test — one group per test, one bar per compiler</div><ChartGroupedBars configs={configs} diff={diff} /></div>}
-      {activeChart === 'speedup'   && <div className="chart-section"><div className="chart-title">Speedup vs js_inline (1.0× baseline) — avg across all tests</div><ChartSpeedup configs={configs} diff={diff} /></div>}
+      {activeChart === 'speedup'   && <div className="chart-section"><div className="chart-title">Speedup vs js_inline (1.0× baseline) — geometric mean over shared tests</div><ChartSpeedup configs={configs} diff={diff} /></div>}
       {activeChart === 'waterfall' && <div className="chart-section"><div className="chart-title">Compilation Pipeline Gains — each step's contribution</div><ChartWaterfall configs={configs} /></div>}
       {activeChart === 'heatmap'   && <div className="chart-section"><div className="chart-title">Compiler × Test Heatmap — % of best-in-column per cell</div><ChartHeatmap configs={configs} /></div>}
       {activeChart === 'dispatch'  && <div className="chart-section"><div className="chart-title">WebGPU Dispatch Overhead — same loop driven from JS and from C++/WASM</div><ChartDispatch configs={configs} diff={diff} /></div>}

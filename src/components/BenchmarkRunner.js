@@ -4,9 +4,10 @@ import { loadWasmModule } from '../utils/wasmLoader';
 import { runWebGPUWasmDispatch } from '../utils/webgpuWasmBenchLoader';
 import { runWasmBenchmark, simulateTests } from '../utils/workloads';
 import { shouldUseBackend, runOnBackend } from '../utils/benchApi';
-import { configurations, wasmLoaderConfigs } from '../generated/benchmarkRegistry';
+import { loaderConfigs } from '../generated/benchmarkRegistry';
+import { racks, withoutHidden } from '../utils/racks';
 import { REASONS, describeFailure, summarizeExecution } from '../utils/executionMode';
-import { predictExecution } from '../utils/artifactProbe';
+import { assetUrl, predictExecution } from '../utils/artifactProbe';
 import { useArtifactProbe } from '../hooks/useArtifactProbe';
 import ExecutionModeBadge from './ExecutionModeBadge';
 
@@ -14,9 +15,6 @@ const calculateScore = (config) => {
   if (!config.tests || config.tests.length === 0) return 0;
   return config.tests.reduce((acc, test) => acc + test.opsPerSec, 0);
 };
-
-// WASM-supported configs (attempt real WASM load before falling back to simulation)
-const wasmConfigs = wasmLoaderConfigs;
 
 const GPU_RUNNER_CONFIGS = ['webgl_compute', 'webgpu_compute', 'webgpu_dispatch'];
 
@@ -71,19 +69,19 @@ async function attemptRealRun(configId) {
     }
   }
 
-  // WASM configs: load the built artifact and time it
-  if (wasmConfigs.includes(configId)) {
+  // CPU configs: load the built artifact (JS or WASM) and time it
+  if (loaderConfigs.includes(configId)) {
     try {
       const wasmModule = await loadWasmModule(configId);
       const tests = await runWasmBenchmark(wasmModule, configId);
       return tests.length > 0 ? { tests } : { reason: REASONS.noEntryPoints };
     } catch (e) {
-      console.warn(`WASM failed for ${configId}, falling back to simulation:`, e);
+      console.warn(`Real run failed for ${configId}, falling back to simulation:`, e);
       return { reason: describeFailure(e) };
     }
   }
 
-  const config = configurations.find(c => c.id === configId);
+  const config = racks.find(c => c.id === configId);
   return { reason: (config && config.simulatedReason) || REASONS.byDesign };
 }
 
@@ -111,7 +109,7 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
   const [progress, setProgress] = useState('');
   const [selectedConfigId, setSelectedConfigId] = useState(null);
   const [gpuSupport, setGpuSupport] = useState({ webgl: true, webgpu: false });
-  const probe = useArtifactProbe(configurations);
+  const probe = useArtifactProbe(racks);
 
   // ... (GPU Check Effect and run functions remain similar, ensuring they use runConfigBenchmark) ...
   // (Truncated for brevity - logic matches original file but uses updated configs)
@@ -131,7 +129,7 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
 
   const runBenchmarks = async () => {
     setIsRunning(true);
-    let currentResults = configurations.map(c => ({ ...c, tests: [] }));
+    let currentResults = racks.map(c => ({ ...c, tests: [] }));
     const update = (list) => setBenchmarkData({ timestamp: new Date().toISOString(), configurations: list });
     update(currentResults);
 
@@ -149,7 +147,7 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
   const runGPUBenchmarks = async () => {
       // similar logic filtered for configs that need a GPU API
       setIsRunning(true);
-      const gpuConfigs = configurations.filter(c => (c.requires || []).some(r => r === 'webgpu' || r === 'webgl2'));
+      const gpuConfigs = racks.filter(c => (c.requires || []).some(r => r === 'webgpu' || r === 'webgl2'));
       let currentResults = gpuConfigs.map(c => ({ ...c, tests: [] }));
        const update = (list) => setBenchmarkData({ timestamp: new Date().toISOString(), configurations: list });
       update(currentResults);
@@ -169,7 +167,7 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
     try {
       setIsRunning(true);
       setProgress(`Loading ${scenario} baseline...`);
-      const response = await fetch('/baseline-benchmarks.json');
+      const response = await fetch(assetUrl('public/baseline-benchmarks.json'));
       const data = await response.json();
       const baseline = data[scenario];
       if (!baseline) {
@@ -177,10 +175,10 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
         setIsRunning(false);
         return;
       }
-      setBenchmarkData({
+      setBenchmarkData(withoutHidden({
         timestamp: baseline.timestamp,
         configurations: baseline.configurations
-      });
+      }));
       setProgress(`✓ Loaded ${baseline.metadata.machine}`);
       setTimeout(() => setProgress(''), 3000);
     } catch (error) {
@@ -218,7 +216,7 @@ function BenchmarkRunner({ setBenchmarkData, isRunning, setIsRunning }) {
           <h3>The Racks</h3>
           <p style={{fontSize: '0.9rem', opacity: 0.8}}>Comparing Architectures. (Optimizers shown as bars within racks)</p>
           <div className="tech-stack-vertical">
-            {configurations.map(c => {
+            {racks.map(c => {
               const pred = probe ? predictExecution(c, probe) : null;
               return (
               <div key={c.id} className={`tech-badge-row ${selectedConfigId === c.id ? 'selected' : ''}`}

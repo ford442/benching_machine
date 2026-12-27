@@ -42,6 +42,7 @@ export function capabilityReason(capability) {
   switch (capability) {
     case 'webgpu': return 'WebGPU is unavailable in this browser (no navigator.gpu adapter).';
     case 'webgl2': return 'WebGL2 is unavailable in this browser.';
+    case 'memory64': return 'This browser does not support WebAssembly Memory64.';
     case 'crossOriginIsolation': return isolationReason();
     default: return `Required capability "${capability}" is unavailable.`;
   }
